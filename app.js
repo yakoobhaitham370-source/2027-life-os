@@ -1,0 +1,2228 @@
+/**
+ * ============================================================================
+ * 2027 Life OS — Core Application (Phase 2)
+ * Modular vanilla JS: offline-first state store, LWW sync engine, Settings,
+ * Today Command Center, Tasks, Habits, and view hooks for Phases 3 & 4.
+ * ============================================================================
+ */
+(() => {
+  'use strict';
+
+  // --------------------------------------------------------------------------
+  // CONSTANTS & KEYS
+  // --------------------------------------------------------------------------
+  const STORAGE_KEYS = {
+    STATE: 'lifeos_2027_state',
+    CONFIG: 'lifeos_2027_config',
+    THEME: 'lifeos_2027_theme',
+    SIDEBAR: 'lifeos_2027_sidebar',
+  };
+
+  const TABLES = [
+    'Mandala',
+    'Tasks',
+    'Habits',
+    'HabitLogs',
+    'CalendarEvents',
+    'JournalMeta',
+    'VisionBoard',
+  ];
+
+  const TABLE_PK = {
+    Mandala: 'cellId',
+    Tasks: 'id',
+    Habits: 'id',
+    HabitLogs: 'id',
+    CalendarEvents: 'id',
+    JournalMeta: 'id',
+    VisionBoard: 'id',
+  };
+
+  const DEFAULT_PILLARS = [
+    { title: 'Sleep',    icon: 'moon',       color: '#7C8CF8' },
+    { title: 'Movement', icon: 'activity',   color: '#4ECDC4' },
+    { title: 'Food',     icon: 'salad',      color: '#7BC96F' },
+    { title: 'Focus',    icon: 'target',     color: '#F6AE5B' },
+    { title: 'Mindset',  icon: 'sparkles',   color: '#C38DF5' },
+    { title: 'People',   icon: 'users',      color: '#F48FB1' },
+    { title: 'Money',    icon: 'wallet',     color: '#5AB9EA' },
+    { title: 'Phone',    icon: 'smartphone', color: '#94A3B8' },
+  ];
+
+  const HABIT_COLORS = DEFAULT_PILLARS.map((p) => p.color).concat(['#6366F1', '#10B981', '#EF4444']);
+  const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Mon..Sun
+  const VIEW_TITLES = {
+    today: 'Today',
+    tasks: 'Tasks',
+    habits: 'Habits',
+    mandala: 'Mandala',
+    calendar: 'Calendar',
+    journal: 'Journal',
+    vision: 'Vision Board',
+  };
+
+  const MOODS = [
+    { value: 1, emoji: '😣', label: 'Rough' },
+    { value: 2, emoji: '😕', label: 'Low' },
+    { value: 3, emoji: '😐', label: 'Okay' },
+    { value: 4, emoji: '🙂', label: 'Good' },
+    { value: 5, emoji: '😄', label: 'Great' },
+  ];
+
+  const ENERGIES = [
+    { value: 1, emoji: '🪫', label: 'Drained' },
+    { value: 2, emoji: '😴', label: 'Tired' },
+    { value: 3, emoji: '⚡', label: 'Steady' },
+    { value: 4, emoji: '🔋', label: 'Strong' },
+    { value: 5, emoji: '🚀', label: 'Peak' },
+  ];
+
+  const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
+
+  // --------------------------------------------------------------------------
+  // UTILITIES (XSS-safe escaping, dates, IDs)
+  // --------------------------------------------------------------------------
+  function escapeHtml(val) {
+    return String(val === null || val === undefined ? '' : val)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeColor(color, fallback = '#6366F1') {
+    const s = String(color || '').trim();
+    return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : fallback;
+  }
+
+  function uid(prefix = 'id') {
+    const rand = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    return `${prefix}_${rand}`;
+  }
+
+  function nowIso() {
+    return new Date().toISOString();
+  }
+
+  function parseMs(iso) {
+    if (!iso) return 0;
+    const ms = Date.parse(String(iso));
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+
+  function toDateStr(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function parseLocalDate(dateStr) {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return new Date();
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(y, m - 1, d, 12, 0, 0);
+  }
+
+  function addDays(dateStr, days) {
+    const d = parseLocalDate(dateStr);
+    d.setDate(d.getDate() + days);
+    return toDateStr(d);
+  }
+
+  function addMonths(dateStr, months) {
+    const d = parseLocalDate(dateStr);
+    const targetDay = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(targetDay, maxDay));
+    return toDateStr(d);
+  }
+
+  function formatFriendlyDate(dateStr) {
+    if (!dateStr) return '';
+    const today = toDateStr();
+    if (dateStr === today) return 'Today';
+    if (dateStr === addDays(today, 1)) return 'Tomorrow';
+    if (dateStr === addDays(today, -1)) return 'Yesterday';
+    const d = parseLocalDate(dateStr);
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+
+  function formatTime12(hhmm) {
+    if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return '';
+    const [h, m] = hhmm.split(':').map(Number);
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 || 12;
+    return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+  }
+
+  function safeJsonArray(val, fallback = []) {
+    if (Array.isArray(val)) return val;
+    if (!val) return fallback;
+    try {
+      const parsed = JSON.parse(String(val));
+      return Array.isArray(parsed) ? parsed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function formatRelativeTime(iso) {
+    if (!iso) return 'Never';
+    const diffSec = Math.round((Date.now() - parseMs(iso)) / 1000);
+    if (diffSec < 10) return 'Just now';
+    if (diffSec < 60) return `${diffSec}s ago`;
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
+  function get2027Progress() {
+    const now = new Date();
+    const start = new Date(2027, 0, 1, 0, 0, 0);
+    const end = new Date(2028, 0, 1, 0, 0, 0);
+    if (now < start) {
+      const daysUntil = Math.ceil((start - now) / 86400000);
+      return { phase: 'before', dayOfYear: 0, totalDays: 365, pct: 0, daysUntil };
+    }
+    if (now >= end) {
+      return { phase: 'after', dayOfYear: 365, totalDays: 365, pct: 100, daysUntil: 0 };
+    }
+    const elapsedMs = now - start;
+    const totalMs = end - start;
+    const dayOfYear = Math.floor(elapsedMs / 86400000) + 1;
+    const pct = Math.min(100, Math.max(0, (elapsedMs / totalMs) * 100));
+    return { phase: 'during', dayOfYear, totalDays: 365, pct, daysLeft: 365 - dayOfYear };
+  }
+
+  function getGreeting() {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  // --------------------------------------------------------------------------
+  // DEFAULT MANDALA SEED (73 canonical rows, matches Code.gs verbatim)
+  // --------------------------------------------------------------------------
+  function buildDefaultMandala() {
+    const epoch = '1970-01-01T00:00:00.000Z';
+    const rows = [
+      {
+        cellId: 'center',
+        pillarIndex: -1,
+        goalIndex: -1,
+        type: 'center',
+        title: '2027: My Best Year Yet',
+        icon: 'compass',
+        color: '#6366F1',
+        targetValue: '',
+        currentValue: '',
+        progressPct: 0,
+        updatedAt: epoch,
+      },
+    ];
+    DEFAULT_PILLARS.forEach((p, pIdx) => {
+      rows.push({
+        cellId: `p${pIdx}`,
+        pillarIndex: pIdx,
+        goalIndex: -1,
+        type: 'pillar',
+        title: p.title,
+        icon: p.icon,
+        color: p.color,
+        targetValue: '',
+        currentValue: '',
+        progressPct: 0,
+        updatedAt: epoch,
+      });
+      for (let gIdx = 0; gIdx < 8; gIdx++) {
+        rows.push({
+          cellId: `p${pIdx}_g${gIdx}`,
+          pillarIndex: pIdx,
+          goalIndex: gIdx,
+          type: 'goal',
+          title: '',
+          icon: '',
+          color: p.color,
+          targetValue: '',
+          currentValue: '',
+          progressPct: 0,
+          updatedAt: epoch,
+        });
+      }
+    });
+    return rows;
+  }
+
+  function createEmptyState() {
+    return {
+      Mandala: buildDefaultMandala(),
+      Tasks: [],
+      Habits: [],
+      HabitLogs: [],
+      CalendarEvents: [],
+      JournalMeta: [],
+      VisionBoard: [],
+      _meta: {
+        lastSyncedAt: null,
+        dirty: {}, // { tableName: [id1, id2, ...] }
+        calendarTimeZone: null,
+      },
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // CONFIG & STATE STORE (localStorage offline-first)
+  // --------------------------------------------------------------------------
+  let config = loadConfig();
+  let state = loadState();
+  const listeners = new Set();
+
+  function loadConfig() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.CONFIG);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        apiUrl: String(parsed.apiUrl || '').trim(),
+        secretKey: String(parsed.secretKey || ''),
+      };
+    } catch {
+      return { apiUrl: '', secretKey: '' };
+    }
+  }
+
+  function saveConfig(next) {
+    config = {
+      apiUrl: String(next.apiUrl || '').trim(),
+      secretKey: String(next.secretKey || ''),
+    };
+    localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(config));
+  }
+
+  function isConfigured() {
+    return Boolean(config.apiUrl && config.secretKey);
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.STATE);
+      if (!raw) return createEmptyState();
+      const parsed = JSON.parse(raw);
+      const base = createEmptyState();
+      TABLES.forEach((t) => {
+        if (Array.isArray(parsed[t]) && (t !== 'Mandala' || parsed[t].length > 0)) {
+          base[t] = parsed[t];
+        }
+      });
+      if (parsed._meta && typeof parsed._meta === 'object') {
+        base._meta = {
+          lastSyncedAt: parsed._meta.lastSyncedAt || null,
+          dirty: parsed._meta.dirty && typeof parsed._meta.dirty === 'object' ? parsed._meta.dirty : {},
+          calendarTimeZone: parsed._meta.calendarTimeZone || null,
+        };
+      }
+      return base;
+    } catch {
+      return createEmptyState();
+    }
+  }
+
+  function persistState() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.STATE, JSON.stringify(state));
+    } catch (err) {
+      console.error('Failed to persist state:', err);
+      toast('Local storage is full. Consider exporting a backup.', 'error');
+    }
+  }
+
+  function emitChange() {
+    listeners.forEach((fn) => {
+      try { fn(state); } catch (e) { console.error(e); }
+    });
+  }
+
+  function subscribe(fn) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  }
+
+  function getDirtyCount() {
+    const dirty = state._meta.dirty || {};
+    return TABLES.reduce((sum, t) => sum + (Array.isArray(dirty[t]) ? dirty[t].length : 0), 0);
+  }
+
+  function markDirty(table, key) {
+    if (!state._meta.dirty) state._meta.dirty = {};
+    if (!Array.isArray(state._meta.dirty[table])) state._meta.dirty[table] = [];
+    if (!state._meta.dirty[table].includes(key)) {
+      state._meta.dirty[table].push(key);
+    }
+  }
+
+  function clearDirtyEntry(table, key, syncedUpdatedAt) {
+    const arr = state._meta.dirty && state._meta.dirty[table];
+    if (!Array.isArray(arr)) return;
+    const pk = TABLE_PK[table];
+    const current = state[table].find((r) => r[pk] === key);
+    // Only clear dirty flag if the local record wasn't edited AGAIN while sync was in-flight
+    if (!current || parseMs(current.updatedAt) <= parseMs(syncedUpdatedAt)) {
+      state._meta.dirty[table] = arr.filter((k) => k !== key);
+    }
+  }
+
+  function upsertRecord(table, record, options = {}) {
+    const pk = TABLE_PK[table];
+    if (!pk) throw new Error('Unknown table: ' + table);
+    const next = Object.assign({}, record);
+    if (!next[pk]) next[pk] = uid(table.slice(0, 3).toLowerCase());
+    if (!options.preserveTimestamp) next.updatedAt = nowIso();
+    if (table !== 'Mandala' && table !== 'HabitLogs' && typeof next.deleted !== 'boolean') {
+      next.deleted = false;
+    }
+
+    const idx = state[table].findIndex((r) => r[pk] === next[pk]);
+    if (idx === -1) {
+      state[table].push(next);
+    } else {
+      state[table][idx] = Object.assign({}, state[table][idx], next);
+    }
+
+    if (!options.skipDirty) {
+      markDirty(table, next[pk]);
+    }
+    persistState();
+    emitChange();
+
+    if (!options.skipSync) {
+      scheduleBackgroundSync();
+    }
+    return state[table].find((r) => r[pk] === next[pk]);
+  }
+
+  function softDeleteRecord(table, id) {
+    const pk = TABLE_PK[table];
+    const existing = state[table].find((r) => r[pk] === id);
+    if (!existing) return;
+    upsertRecord(table, Object.assign({}, existing, { deleted: true }));
+  }
+
+  function getActive(table) {
+    if (table === 'Mandala' || table === 'HabitLogs') return state[table].slice();
+    return state[table].filter((r) => !r.deleted);
+  }
+
+  /**
+   * Last-Write-Wins merge per record. Never clobbers newer local edits.
+   */
+  function mergeServerData(serverData) {
+    if (!serverData || typeof serverData !== 'object') return;
+    TABLES.forEach((table) => {
+      const incoming = serverData[table];
+      if (!Array.isArray(incoming)) return;
+      const pk = TABLE_PK[table];
+      const map = new Map();
+      state[table].forEach((rec) => {
+        if (rec && rec[pk]) map.set(rec[pk], rec);
+      });
+
+      incoming.forEach((srv) => {
+        if (!srv || !srv[pk]) return;
+        const local = map.get(srv[pk]);
+        if (!local) {
+          map.set(srv[pk], srv);
+        } else {
+          const srvMs = parseMs(srv.updatedAt);
+          const locMs = parseMs(local.updatedAt);
+          if (srvMs > locMs) {
+            map.set(srv[pk], srv);
+          } else if (srvMs === locMs) {
+            // Preserve server-assigned IDs (docId / googleEventId) even on timestamp tie
+            if (table === 'JournalMeta' && srv.docId && !local.docId) {
+              local.docId = srv.docId;
+            }
+            if (table === 'CalendarEvents' && srv.googleEventId && !local.googleEventId) {
+              local.googleEventId = srv.googleEventId;
+            }
+          }
+        }
+      });
+
+      state[table] = Array.from(map.values());
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // SYNC ENGINE (CORS-safe text/plain POST to Apps Script)
+  // --------------------------------------------------------------------------
+  const syncState = {
+    status: 'unconfigured', // unconfigured | synced | syncing | offline | error
+    lastError: null,
+    inFlight: false,
+    debounceTimer: null,
+    lastFocusPullMs: 0,
+  };
+
+  function setSyncStatus(status, errMsg = null) {
+    syncState.status = status;
+    syncState.lastError = errMsg;
+    updateSyncIndicators();
+  }
+
+  function refreshInitialSyncStatus() {
+    if (!isConfigured()) {
+      setSyncStatus('unconfigured');
+    } else if (!navigator.onLine) {
+      setSyncStatus('offline');
+    } else if (state._meta.lastSyncedAt) {
+      setSyncStatus('synced');
+    } else {
+      setSyncStatus('synced');
+    }
+  }
+
+  function updateSyncIndicators() {
+    const labelMap = {
+      unconfigured: 'Setup',
+      synced: getDirtyCount() > 0 ? 'Pending' : 'Synced',
+      syncing: 'Syncing…',
+      offline: 'Offline',
+      error: 'Error',
+    };
+    const label = labelMap[syncState.status] || 'Sync';
+    const title = syncState.lastError
+      ? `Sync error: ${syncState.lastError}`
+      : (state._meta.lastSyncedAt ? `Last synced ${formatRelativeTime(state._meta.lastSyncedAt)}` : 'Click to sync or configure');
+
+    document.querySelectorAll('[data-sync-pill]').forEach((el) => {
+      el.setAttribute('data-status', syncState.status);
+      el.setAttribute('title', title);
+      const txt = el.querySelector('.sync-text-label');
+      if (txt) txt.textContent = label;
+    });
+
+    document.querySelectorAll('[data-sync-icon]').forEach((icon) => {
+      icon.classList.toggle('spinning', syncState.status === 'syncing');
+    });
+
+    const lastEl = document.getElementById('settingsLastSynced');
+    if (lastEl) lastEl.textContent = formatRelativeTime(state._meta.lastSyncedAt);
+    const pendingEl = document.getElementById('settingsPendingCount');
+    if (pendingEl) pendingEl.textContent = String(getDirtyCount());
+  }
+
+  async function apiPost(payload) {
+    if (!isConfigured()) {
+      throw new Error('Configure Apps Script URL and Secret Sync Key in Settings first.');
+    }
+    const body = Object.assign({}, payload, { secretKey: config.secretKey });
+    const res = await fetch(config.apiUrl, {
+      method: 'POST',
+      // Use text/plain to prevent CORS preflight OPTIONS failure on Netlify -> Apps Script
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      redirect: 'follow',
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    }
+    const data = await res.json();
+    if (!data || data.ok === false) {
+      throw new Error((data && data.error) || 'Backend returned an error.');
+    }
+    return data;
+  }
+
+  function scheduleBackgroundSync() {
+    if (!isConfigured()) return;
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      return;
+    }
+    clearTimeout(syncState.debounceTimer);
+    syncState.debounceTimer = setTimeout(() => {
+      syncNow({ silent: true });
+    }, 1800);
+  }
+
+  async function syncNow(options = {}) {
+    if (!isConfigured()) {
+      setSyncStatus('unconfigured');
+      if (!options.silent) openSettingsModal();
+      return null;
+    }
+    if (!navigator.onLine) {
+      setSyncStatus('offline');
+      if (!options.silent) toast('You are offline — changes are saved locally.', 'default');
+      return null;
+    }
+    if (syncState.inFlight) return null;
+
+    syncState.inFlight = true;
+    setSyncStatus('syncing');
+
+    // Snapshot dirty records and their timestamps so concurrent local edits stay dirty
+    const changes = {};
+    const sentSnapshots = [];
+    let hasChanges = false;
+    TABLES.forEach((table) => {
+      const ids = (state._meta.dirty && state._meta.dirty[table]) || [];
+      if (ids.length === 0) return;
+      const pk = TABLE_PK[table];
+      const recs = ids
+        .map((id) => state[table].find((r) => r[pk] === id))
+        .filter(Boolean)
+        .map((r) => Object.assign({}, r));
+      if (recs.length > 0) {
+        changes[table] = recs;
+        hasChanges = true;
+        recs.forEach((r) => sentSnapshots.push({ table, key: r[pk], updatedAt: r.updatedAt }));
+      }
+    });
+
+    try {
+      const result = hasChanges || options.syncCalendar
+        ? await apiPost({
+            action: 'sync',
+            changes,
+            options: {
+              syncCalendar: Boolean(options.syncCalendar),
+              syncJournalDocs: options.syncJournalDocs !== false,
+              startDate: options.startDate,
+              endDate: options.endDate,
+            },
+          })
+        : await apiPost({ action: 'pull' });
+
+      if (result.data) {
+        mergeServerData(result.data);
+      }
+
+      // Clear only the dirty entries that weren't modified again during the request
+      sentSnapshots.forEach((snap) => clearDirtyEntry(snap.table, snap.key, snap.updatedAt));
+
+      state._meta.lastSyncedAt = result.serverTime || nowIso();
+      if (result.calendarTimeZone) {
+        state._meta.calendarTimeZone = result.calendarTimeZone;
+      }
+
+      persistState();
+      syncState.inFlight = false;
+      setSyncStatus('synced');
+      emitChange();
+
+      if (!options.silent) {
+        toast(options.syncCalendar ? 'Workspace & Google Calendar synced' : 'Synced with Google Workspace', 'success');
+      }
+      return result;
+    } catch (err) {
+      console.error('Sync failed:', err);
+      syncState.inFlight = false;
+      setSyncStatus(navigator.onLine ? 'error' : 'offline', err.message);
+      if (!options.silent) {
+        toast(`Sync error: ${err.message}`, 'error');
+      }
+      return null;
+    }
+  }
+
+  async function testConnection() {
+    const urlInput = document.getElementById('settingApiUrl').value.trim();
+    const keyInput = document.getElementById('settingSecretKey').value;
+    const statusBox = document.getElementById('settingsTestStatus');
+
+    if (!urlInput || !keyInput) {
+      showSettingsBanner(statusBox, 'danger', 'Please enter both the Web App URL and Secret Sync Key.');
+      return;
+    }
+
+    showSettingsBanner(statusBox, '', 'Testing connection to Apps Script…');
+    try {
+      const res = await fetch(urlInput, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        redirect: 'follow',
+        body: JSON.stringify({ action: 'ping', secretKey: keyInput }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Authentication failed');
+      const tzNote = data.calendarTimeZone ? ` • Calendar TZ: ${data.calendarTimeZone}` : '';
+      showSettingsBanner(
+        statusBox,
+        'success',
+        `Connected! Backend v${escapeHtml(data.version || '1.0')}${escapeHtml(tzNote)}.`
+      );
+    } catch (err) {
+      showSettingsBanner(statusBox, 'danger', `Connection failed: ${escapeHtml(err.message)}`);
+    }
+  }
+
+  function showSettingsBanner(el, variant, message) {
+    el.className = `notice-banner${variant ? ' ' + variant : ''}`;
+    el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+  }
+
+  // --------------------------------------------------------------------------
+  // HABIT SCHEDULE & STREAK LOGIC (Rest days never break streaks!)
+  // --------------------------------------------------------------------------
+  function getHabitScheduleDays(habit) {
+    const arr = safeJsonArray(habit.scheduleDaysJson, [0, 1, 2, 3, 4, 5, 6])
+      .map(Number)
+      .filter((n) => n >= 0 && n <= 6);
+    return arr.length > 0 ? arr : [0, 1, 2, 3, 4, 5, 6];
+  }
+
+  function isHabitScheduledOn(habit, dateStr) {
+    const day = parseLocalDate(dateStr).getDay();
+    return getHabitScheduleDays(habit).includes(day);
+  }
+
+  function getHabitLog(habitId, dateStr) {
+    return state.HabitLogs.find((l) => l.habitId === habitId && l.date === dateStr) || null;
+  }
+
+  function setHabitLog(habit, dateStr, value) {
+    const isNumeric = habit.type === 'numeric';
+    const target = Number(habit.targetValue) || 1;
+    const cleanVal = isNumeric ? Math.max(0, Number(value) || 0) : (value ? 1 : 0);
+    const completed = isNumeric ? cleanVal >= target : cleanVal >= 1;
+    const existing = getHabitLog(habit.id, dateStr);
+    const logId = existing ? existing.id : `hlog_${habit.id}_${dateStr}`;
+
+    upsertRecord('HabitLogs', {
+      id: logId,
+      habitId: habit.id,
+      date: dateStr,
+      value: cleanVal,
+      completed,
+    });
+  }
+
+  function computeHabitStreak(habit, todayStr = toDateStr()) {
+    const schedule = new Set(getHabitScheduleDays(habit));
+    const logMap = new Map();
+    state.HabitLogs.forEach((l) => {
+      if (l.habitId === habit.id) logMap.set(l.date, l);
+    });
+
+    let streak = 0;
+    for (let offset = 0; offset < 366; offset++) {
+      const ds = addDays(todayStr, -offset);
+      const dow = parseLocalDate(ds).getDay();
+      if (!schedule.has(dow)) continue; // Rest day: never breaks streak
+
+      const log = logMap.get(ds);
+      const done = Boolean(log && log.completed);
+      if (done) {
+        streak++;
+      } else if (offset === 0) {
+        // Grace period for today if not yet logged
+        continue;
+      } else {
+        break;
+      }
+    }
+    return streak;
+  }
+
+  // --------------------------------------------------------------------------
+  // MANDALA LOOKUP HELPERS (Used by Tasks, Habits, & Phase 3 rollup)
+  // --------------------------------------------------------------------------
+  function getMandalaGoalLabel(cellId) {
+    if (!cellId) return null;
+    const cell = state.Mandala.find((c) => c.cellId === cellId);
+    if (!cell) return null;
+    const pillar = cell.pillarIndex >= 0
+      ? state.Mandala.find((p) => p.type === 'pillar' && Number(p.pillarIndex) === Number(cell.pillarIndex))
+      : null;
+    const label = cell.title || (cell.type === 'goal' ? `Goal ${(Number(cell.goalIndex) || 0) + 1}` : cell.cellId);
+    return {
+      title: label,
+      pillarTitle: pillar ? pillar.title : '',
+      color: safeColor(cell.color || (pillar && pillar.color), '#6366F1'),
+    };
+  }
+
+  function populateMandalaSelect(selectEl, selectedId = '') {
+    if (!selectEl) return;
+    const pillars = state.Mandala
+      .filter((c) => c.type === 'pillar')
+      .sort((a, b) => Number(a.pillarIndex) - Number(b.pillarIndex));
+
+    let html = `<option value="">None</option>`;
+    pillars.forEach((p) => {
+      const goals = state.Mandala
+        .filter((g) => g.type === 'goal' && Number(g.pillarIndex) === Number(p.pillarIndex))
+        .sort((a, b) => Number(a.goalIndex) - Number(b.goalIndex));
+      const namedGoals = goals.filter((g) => g.title && g.title.trim());
+      html += `<optgroup label="${escapeHtml(p.title)}">`;
+      html += `<option value="${escapeHtml(p.cellId)}"${selectedId === p.cellId ? ' selected' : ''}>[Pillar] ${escapeHtml(p.title)}</option>`;
+      (namedGoals.length ? namedGoals : goals).forEach((g) => {
+        const label = g.title && g.title.trim() ? g.title.trim() : `Goal ${Number(g.goalIndex) + 1}`;
+        html += `<option value="${escapeHtml(g.cellId)}"${selectedId === g.cellId ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+      });
+      html += `</optgroup>`;
+    });
+    selectEl.innerHTML = html;
+  }
+
+  // --------------------------------------------------------------------------
+  // NAVIGATION & THEME
+  // --------------------------------------------------------------------------
+  let currentView = 'today';
+  let isBooted = false;
+  const viewRenderers = {};
+
+  function registerViewRenderer(viewName, fn) {
+    viewRenderers[viewName] = fn;
+    if (isBooted && currentView === viewName) {
+      fn();
+    }
+  }
+
+  function navigateTo(viewName) {
+    if (!VIEW_TITLES[viewName]) viewName = 'today';
+    currentView = viewName;
+
+    document.querySelectorAll('.view-section').forEach((sec) => {
+      sec.classList.toggle('active', sec.id === `view-${viewName}`);
+    });
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      if (btn.closest('.sheet-menu')) return;
+      btn.classList.toggle('active', btn.dataset.view === viewName);
+    });
+    const moreBtn = document.getElementById('mobileMoreBtn');
+    if (moreBtn) {
+      moreBtn.classList.toggle('active', ['calendar', 'journal', 'vision'].includes(viewName));
+    }
+
+    const mobileTitle = document.getElementById('mobileHeaderTitle');
+    if (mobileTitle) mobileTitle.textContent = VIEW_TITLES[viewName];
+
+    if (location.hash !== `#${viewName}`) {
+      history.replaceState(null, '', `#${viewName}`);
+    }
+
+    renderCurrentView();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem(STORAGE_KEYS.THEME, next);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', next === 'dark' ? '#090D16' : '#F3F5F9');
+    updateThemeButtons(next);
+  }
+
+  function updateThemeButtons(theme) {
+    const isDark = theme === 'dark';
+    const label = isDark ? 'Light Mode' : 'Dark Mode';
+    document.querySelectorAll('[data-theme-label]').forEach((el) => { el.textContent = label; });
+    const sunPath = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-14.07 7.07-1.41 1.41m14.14-14.14-1.41 1.41"/>';
+    const moonPath = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+    document.querySelectorAll('[data-theme-icon]').forEach((svg) => {
+      svg.innerHTML = isDark ? sunPath : moonPath;
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // TOASTS
+  // --------------------------------------------------------------------------
+  function toast(message, variant = 'default', duration = 3400) {
+    const stack = document.getElementById('toastStack');
+    if (!stack) return;
+    const el = document.createElement('div');
+    el.className = `toast ${variant}`;
+    el.textContent = message;
+    stack.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(8px)';
+      el.style.transition = 'opacity 0.2s, transform 0.2s';
+      setTimeout(() => el.remove(), 220);
+    }, duration);
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: VIEW DISPATCHER & BADGES
+  // --------------------------------------------------------------------------
+  function updateNavBadges() {
+    const today = toDateStr();
+    const openTodayTasks = getActive('Tasks').filter((t) => !t.completed && t.dueDate && t.dueDate <= today).length;
+    const pendingHabits = getActive('Habits').filter((h) => {
+      if (!isHabitScheduledOn(h, today)) return false;
+      const log = getHabitLog(h.id, today);
+      return !(log && log.completed);
+    }).length;
+
+    const tb = document.getElementById('navBadgeTasks');
+    if (tb) tb.textContent = String(openTodayTasks);
+    const hb = document.getElementById('navBadgeHabits');
+    if (hb) hb.textContent = String(pendingHabits);
+  }
+
+  let quickTaskDraft = '';
+
+  function renderCurrentView() {
+    const activeEl = document.activeElement;
+    const wasQuickInput = activeEl && (activeEl.id === 'todayQuickTaskInput' || activeEl.id === 'tasksQuickAddInput');
+    const activeInputId = wasQuickInput ? activeEl.id : null;
+    const selStart = wasQuickInput ? activeEl.selectionStart : null;
+    if (wasQuickInput) quickTaskDraft = activeEl.value;
+
+    updateNavBadges();
+    updateSyncIndicators();
+    const fn = viewRenderers[currentView];
+    if (fn) fn();
+
+    if (activeInputId) {
+      const nextInput = document.getElementById(activeInputId);
+      if (nextInput) {
+        nextInput.value = quickTaskDraft;
+        nextInput.focus();
+        if (selStart !== null) {
+          try { nextInput.setSelectionRange(selStart, selStart); } catch {}
+        }
+      }
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: TODAY COMMAND CENTER
+  // --------------------------------------------------------------------------
+  const expandedTaskIds = new Set();
+
+  function renderToday() {
+    const container = document.getElementById('view-today');
+    if (!container) return;
+
+    const today = toDateStr();
+    const nowDate = new Date();
+    const fullDateLabel = nowDate.toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    const yr = get2027Progress();
+
+    // Today's tasks (due today or overdue, plus completed today)
+    const allTasks = getActive('Tasks');
+    const todayTasks = allTasks
+      .filter((t) => {
+        if (!t.completed) return t.dueDate === today || (t.dueDate && t.dueDate < today);
+        return t.dueDate === today || (t.completedAt && t.completedAt.slice(0, 10) === today);
+      })
+      .sort(sortTasks);
+
+    const todayTasksDone = todayTasks.filter((t) => t.completed).length;
+
+    // Today's habits (scheduled for today's weekday)
+    const allHabits = getActive('Habits');
+    const scheduledHabits = allHabits.filter((h) => isHabitScheduledOn(h, today));
+    const restCount = allHabits.length - scheduledHabits.length;
+    const habitsDone = scheduledHabits.filter((h) => {
+      const log = getHabitLog(h.id, today);
+      return Boolean(log && log.completed);
+    }).length;
+
+    // Today's schedule (CalendarEvents + time-blocked tasks)
+    const calEvents = getActive('CalendarEvents').filter((ev) => ev.date === today);
+    const timeBlockedTasks = allTasks.filter((t) => t.dueDate === today && t.startTime);
+    const scheduleItems = [
+      ...calEvents.map((ev) => ({
+        kind: ev.source === 'google' ? 'google' : 'app',
+        title: ev.title,
+        startTime: ev.startTime || '',
+        endTime: ev.endTime || '',
+        meta: ev.source === 'google' ? 'Google Calendar' : 'Calendar Event',
+      })),
+      ...timeBlockedTasks.map((t) => ({
+        kind: 'task',
+        title: t.title,
+        startTime: t.startTime,
+        endTime: t.endTime || '',
+        meta: t.completed ? 'Task • Completed' : 'Time-blocked Task',
+        completed: t.completed,
+      })),
+    ].sort((a, b) => {
+      if (!a.startTime && b.startTime) return -1;
+      if (a.startTime && !b.startTime) return 1;
+      return (a.startTime || '').localeCompare(b.startTime || '');
+    });
+
+    // Today's journal meta
+    const todayJournal = getActive('JournalMeta').find((j) => j.date === today) || {};
+
+    const syncLabelMap = {
+      unconfigured: 'Setup',
+      synced: getDirtyCount() > 0 ? 'Pending' : 'Synced',
+      syncing: 'Syncing…',
+      offline: 'Offline',
+      error: 'Error',
+    };
+
+    const progressHeading = yr.phase === 'before'
+      ? `${yr.daysUntil} day${yr.daysUntil === 1 ? '' : 's'} until 2027`
+      : yr.phase === 'after'
+        ? '2027 Complete'
+        : `Day ${yr.dayOfYear} of ${yr.totalDays}`;
+
+    const isDark = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
+
+    container.innerHTML = `
+      <div class="today-bento">
+        <!-- 1. 2027 Progress & Greeting Hero -->
+        <div class="card bento-hero">
+          <div class="hero-top">
+            <div>
+              <h1 class="hero-greeting">${escapeHtml(getGreeting())}</h1>
+              <p class="hero-date">${escapeHtml(fullDateLabel)}</p>
+            </div>
+            <div class="hero-controls">
+              <button type="button" class="sync-pill" data-sync-pill data-status="${escapeHtml(syncState.status)}" id="heroSyncPill">
+                <span class="sync-dot"></span>
+                <span class="sync-text-label">${escapeHtml(syncLabelMap[syncState.status] || 'Sync')}</span>
+              </button>
+              <button type="button" class="icon-btn bordered sm" id="heroSyncBtn" title="Sync now" aria-label="Sync now">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-sync-icon><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+              </button>
+              <button type="button" class="icon-btn bordered sm" id="heroThemeBtn" title="Toggle theme" aria-label="Toggle Light/Dark mode">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-theme-icon>${isDark ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-14.07 7.07-1.41 1.41m14.14-14.14-1.41 1.41"/>' : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'}</svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="hero-metrics">
+            <div class="hero-progress-card">
+              <div class="hero-progress-row">
+                <span class="hero-progress-label">2027 Progress • ${escapeHtml(progressHeading)}</span>
+                <span class="hero-progress-pct tabular">${yr.pct.toFixed(1)}%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" style="width:${yr.pct.toFixed(2)}%"></div>
+              </div>
+            </div>
+
+            <div class="hero-stat">
+              <span class="hero-stat-label">Tasks Today</span>
+              <span class="hero-stat-value tabular">${todayTasksDone}/${todayTasks.length}</span>
+              <span class="hero-stat-hint">${todayTasks.length - todayTasksDone === 0 && todayTasks.length > 0 ? 'All done!' : `${todayTasks.length - todayTasksDone} remaining`}</span>
+            </div>
+
+            <div class="hero-stat">
+              <span class="hero-stat-label">Habits</span>
+              <span class="hero-stat-value tabular">${habitsDone}/${scheduledHabits.length}</span>
+              <span class="hero-stat-hint">${restCount > 0 ? `${restCount} rest day` : 'Scheduled today'}</span>
+            </div>
+
+            <div class="hero-stat">
+              <span class="hero-stat-label">Schedule</span>
+              <span class="hero-stat-value tabular">${scheduleItems.length}</span>
+              <span class="hero-stat-hint">${scheduleItems.length === 1 ? 'block today' : 'blocks today'}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Today's Tasks -->
+        <div class="card bento-tasks">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              </div>
+              <div>
+                <h2 class="card-title">Today's Tasks</h2>
+                <p class="card-subtitle">Sorted by time block &amp; priority</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto="tasks">All Tasks →</button>
+          </div>
+
+          <form id="todayQuickTaskForm" class="quick-add-bar">
+            <input id="todayQuickTaskInput" type="text" class="input" placeholder="Quick-add a task for today…" maxlength="200" autocomplete="off" />
+            <button type="submit" class="btn btn-primary">Add</button>
+          </form>
+
+          <div class="task-list" id="todayTaskList">
+            ${todayTasks.length > 0
+              ? todayTasks.map((t) => renderTaskRowHtml(t, today)).join('')
+              : `<div class="empty-state">
+                  <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+                  <h3>Clear slate for today</h3>
+                  <p>Use the quick-add bar above or create a time-blocked task with subtasks.</p>
+                  <button type="button" class="btn btn-secondary btn-sm" id="todayAddTaskModalBtn">New Detailed Task</button>
+                </div>`}
+          </div>
+        </div>
+
+        <!-- 3. Today's Schedule -->
+        <div class="card bento-schedule">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              </div>
+              <div>
+                <h2 class="card-title">Today's Schedule</h2>
+                <p class="card-subtitle">Google Calendar + time-blocked tasks</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="todaySyncCalBtn">Sync</button>
+          </div>
+
+          ${scheduleItems.length > 0
+            ? `<div class="timeline-list">
+                ${scheduleItems.map((item) => `
+                  <div class="timeline-item">
+                    <div class="timeline-time">${item.startTime ? escapeHtml(formatTime12(item.startTime)) : 'All day'}</div>
+                    <div class="timeline-bar ${escapeHtml(item.kind)}"></div>
+                    <div class="timeline-body">
+                      <div class="timeline-title" style="${item.completed ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(item.title)}</div>
+                      <div class="timeline-meta">${escapeHtml(item.meta)}${item.endTime ? ' • until ' + escapeHtml(formatTime12(item.endTime)) : ''}</div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`
+            : `<div class="empty-state">
+                <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
+                <h3>Open calendar today</h3>
+                <p>Add a start time to any task, or sync Google Calendar to see events here.</p>
+                <button type="button" class="btn btn-secondary btn-sm" id="todayEmptyCalBtn">Sync Google Calendar</button>
+              </div>`}
+        </div>
+
+        <!-- 4. Today's Habits -->
+        <div class="card bento-habits">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+              </div>
+              <div>
+                <h2 class="card-title">Today's Habits</h2>
+                <p class="card-subtitle">${restCount > 0 ? `${restCount} habit${restCount === 1 ? '' : 's'} on rest day (streak protected)` : 'Flexible streaks respect your schedule'}</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-goto="habits">Manage →</button>
+          </div>
+
+          ${scheduledHabits.length > 0
+            ? `<div class="today-habits-grid">
+                ${scheduledHabits.map((h) => renderHabitMiniCardHtml(h, today)).join('')}
+              </div>`
+            : `<div class="empty-state">
+                <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+                <h3>${allHabits.length > 0 ? 'All habits on rest day!' : 'Build your daily rhythm'}</h3>
+                <p>${allHabits.length > 0 ? 'Enjoy your recovery — scheduled streaks stay intact.' : 'Track boolean check-ins or numeric targets like 8 glasses of water.'}</p>
+                <button type="button" class="btn btn-secondary btn-sm" id="todayAddHabitBtn">New Habit</button>
+              </div>`}
+        </div>
+
+        <!-- 5. Quick Journal Check-In -->
+        <div class="card bento-journal">
+          <div class="card-header">
+            <div class="card-title-group">
+              <div class="card-icon">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+              </div>
+              <div>
+                <h2 class="card-title">Quick Check-In</h2>
+                <p class="card-subtitle">How are you showing up today?</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="journal-quick-group">
+            <div>
+              <div class="rating-row-label">Mood</div>
+              <div class="rating-pills">
+                ${MOODS.map((m) => `
+                  <button type="button" class="rating-btn${Number(todayJournal.mood) === m.value ? ' selected' : ''}" data-quick-mood="${m.value}" title="${m.label}">
+                    ${m.emoji}
+                    <span>${m.value}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <div class="rating-row-label">Energy</div>
+              <div class="rating-pills">
+                ${ENERGIES.map((en) => `
+                  <button type="button" class="rating-btn${Number(todayJournal.energy) === en.value ? ' selected' : ''}" data-quick-energy="${en.value}" title="${en.label}">
+                    ${en.emoji}
+                    <span>${en.value}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-secondary" data-goto="journal" style="width:100%;">
+              Open Full Journal Entry →
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    bindTodayEvents(container, today);
+  }
+
+  function bindTodayEvents(container, today) {
+    container.querySelector('#heroSyncPill')?.addEventListener('click', () => {
+      if (!isConfigured()) openSettingsModal();
+      else syncNow();
+    });
+    container.querySelector('#heroSyncBtn')?.addEventListener('click', () => syncNow());
+    container.querySelector('#heroThemeBtn')?.addEventListener('click', toggleTheme);
+    container.querySelector('#todayAddTaskModalBtn')?.addEventListener('click', () => openTaskModal(null, { dueDate: today }));
+    container.querySelector('#todayAddHabitBtn')?.addEventListener('click', () => openHabitModal());
+    container.querySelector('#todaySyncCalBtn')?.addEventListener('click', () => syncNow({ syncCalendar: true }));
+    container.querySelector('#todayEmptyCalBtn')?.addEventListener('click', () => syncNow({ syncCalendar: true }));
+
+    container.querySelectorAll('[data-goto]').forEach((btn) => {
+      btn.addEventListener('click', () => navigateTo(btn.dataset.goto));
+    });
+
+    container.querySelector('#todayQuickTaskForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = container.querySelector('#todayQuickTaskInput');
+      const title = input.value.trim();
+      if (!title) return;
+      quickTaskDraft = '';
+      input.value = '';
+      upsertRecord('Tasks', {
+        id: uid('task'),
+        title,
+        dueDate: today,
+        startTime: '',
+        endTime: '',
+        priority: 'medium',
+        recurrence: 'none',
+        subtasksJson: '[]',
+        mandalaGoalId: '',
+        completed: false,
+        completedAt: '',
+        deleted: false,
+      });
+      toast('Task added for today', 'success');
+    });
+
+    // Quick mood / energy
+    container.querySelectorAll('[data-quick-mood]').forEach((btn) => {
+      btn.addEventListener('click', () => saveQuickJournalRating(today, 'mood', Number(btn.dataset.quickMood)));
+    });
+    container.querySelectorAll('[data-quick-energy]').forEach((btn) => {
+      btn.addEventListener('click', () => saveQuickJournalRating(today, 'energy', Number(btn.dataset.quickEnergy)));
+    });
+
+    bindTaskRowEvents(container);
+    bindHabitControlEvents(container, today);
+  }
+
+  function saveQuickJournalRating(dateStr, field, value) {
+    const existing = getActive('JournalMeta').find((j) => j.date === dateStr);
+    const next = existing
+      ? Object.assign({}, existing, { [field]: value })
+      : {
+          id: `journal_${dateStr}`,
+          date: dateStr,
+          mood: field === 'mood' ? value : '',
+          energy: field === 'energy' ? value : '',
+          wins: '',
+          gratitude: '',
+          reflection: '',
+          notes: '',
+          tagsJson: '[]',
+          photoDriveUrl: '',
+          docId: '',
+          deleted: false,
+        };
+    upsertRecord('JournalMeta', next);
+    toast(`Today's ${field} logged (${value}/5)`, 'success');
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: TASKS VIEW
+  // --------------------------------------------------------------------------
+  let taskFilter = 'today'; // today | upcoming | overdue | completed | all
+  let taskPriorityFilter = 'all';
+
+  function sortTasks(a, b) {
+    if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
+    const da = a.dueDate || '9999-99-99';
+    const db = b.dueDate || '9999-99-99';
+    if (da !== db) return da.localeCompare(db);
+    const ta = a.startTime || '99:99';
+    const tb = b.startTime || '99:99';
+    if (ta !== tb) return ta.localeCompare(tb);
+    const pa = PRIORITY_RANK[a.priority] ?? 1;
+    const pb = PRIORITY_RANK[b.priority] ?? 1;
+    if (pa !== pb) return pa - pb;
+    return (a.title || '').localeCompare(b.title || '');
+  }
+
+  function renderTaskRowHtml(t, today = toDateStr()) {
+    const subtasks = safeJsonArray(t.subtasksJson);
+    const doneSub = subtasks.filter((s) => s.completed).length;
+    const isExpanded = expandedTaskIds.has(t.id);
+    const isOverdue = !t.completed && t.dueDate && t.dueDate < today;
+    const goal = getMandalaGoalLabel(t.mandalaGoalId);
+
+    return `
+      <div class="task-row${t.completed ? ' completed' : ''}" data-task-id="${escapeHtml(t.id)}">
+        <div class="task-main">
+          <button type="button" class="check-btn${t.completed ? ' checked' : ''}" data-toggle-task="${escapeHtml(t.id)}" aria-label="Toggle task completion">
+            ${t.completed ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}
+          </button>
+          <div class="task-content" data-edit-task="${escapeHtml(t.id)}">
+            <div class="task-title">${escapeHtml(t.title)}</div>
+            <div class="task-meta">
+              ${t.dueDate ? `<span class="chip${isOverdue ? ' overdue' : ''}">${escapeHtml(formatFriendlyDate(t.dueDate))}</span>` : ''}
+              ${t.startTime ? `<span class="chip time">${escapeHtml(formatTime12(t.startTime))}${t.endTime ? '–' + escapeHtml(formatTime12(t.endTime)) : ''}</span>` : ''}
+              ${t.priority ? `<span class="chip priority-${escapeHtml(t.priority)}">${escapeHtml(t.priority.charAt(0).toUpperCase() + t.priority.slice(1))}</span>` : ''}
+              ${t.recurrence && t.recurrence !== 'none' ? `<span class="chip">↻ ${escapeHtml(t.recurrence)}</span>` : ''}
+              ${subtasks.length > 0 ? `<span class="chip tabular">${doneSub}/${subtasks.length} steps</span>` : ''}
+              ${goal ? `<span class="chip"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
+            </div>
+          </div>
+          <div class="task-actions">
+            ${subtasks.length > 0 ? `
+              <button type="button" class="icon-btn sm" data-expand-task="${escapeHtml(t.id)}" aria-label="Toggle subtasks" title="Toggle subtasks">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${isExpanded ? 180 : 0}deg);transition:transform 0.18s;"><path d="m6 9 6 6 6-6"/></svg>
+              </button>` : ''}
+            <button type="button" class="icon-btn sm" data-edit-task="${escapeHtml(t.id)}" aria-label="Edit task" title="Edit task">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+            </button>
+          </div>
+        </div>
+        ${subtasks.length > 0 && isExpanded ? `
+          <div class="subtasks-panel">
+            ${subtasks.map((st, idx) => `
+              <button type="button" class="subtask-row${st.completed ? ' done' : ''}" data-toggle-subtask="${escapeHtml(t.id)}" data-subtask-idx="${idx}">
+                <span class="subtask-check${st.completed ? ' checked' : ''}">
+                  ${st.completed ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>' : ''}
+                </span>
+                <span>${escapeHtml(st.title)}</span>
+              </button>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  function renderTasksView() {
+    const container = document.getElementById('view-tasks');
+    if (!container) return;
+
+    const today = toDateStr();
+    const all = getActive('Tasks');
+    let filtered = all.filter((t) => {
+      if (taskPriorityFilter !== 'all' && t.priority !== taskPriorityFilter) return false;
+      if (taskFilter === 'today') return !t.completed && t.dueDate === today;
+      if (taskFilter === 'upcoming') return !t.completed && (!t.dueDate || t.dueDate > today);
+      if (taskFilter === 'overdue') return !t.completed && t.dueDate && t.dueDate < today;
+      if (taskFilter === 'completed') return Boolean(t.completed);
+      return true;
+    }).sort(sortTasks);
+
+    const counts = {
+      today: all.filter((t) => !t.completed && t.dueDate === today).length,
+      upcoming: all.filter((t) => !t.completed && (!t.dueDate || t.dueDate > today)).length,
+      overdue: all.filter((t) => !t.completed && t.dueDate && t.dueDate < today).length,
+      completed: all.filter((t) => t.completed).length,
+      all: all.length,
+    };
+
+    container.innerHTML = `
+      <div class="view-header">
+        <div>
+          <h1>Tasks</h1>
+          <p class="view-header-sub">Time-blocked priorities, recurring loops &amp; Mandala-linked actions</p>
+        </div>
+        <div class="view-header-actions">
+          <button type="button" class="btn btn-primary" id="newTaskBtn">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            New Task
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <form id="tasksQuickAddForm" class="quick-add-bar">
+          <input id="tasksQuickAddInput" type="text" class="input" placeholder="Add a task… (defaults to Today)" maxlength="200" autocomplete="off" />
+          <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+
+        <div class="filter-bar">
+          <div class="segmented" role="tablist">
+            ${['today', 'upcoming', 'overdue', 'completed', 'all'].map((f) => `
+              <button type="button" class="seg-btn${taskFilter === f ? ' active' : ''}" data-task-filter="${f}">
+                ${escapeHtml(f.charAt(0).toUpperCase() + f.slice(1))} <span class="tabular" style="opacity:0.7;">(${counts[f]})</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="task-toolbar-right">
+            <select id="taskPrioritySelect" class="select" style="min-height:36px;padding:0 10px;width:auto;font-size:12.5px;">
+              <option value="all"${taskPriorityFilter === 'all' ? ' selected' : ''}>All priorities</option>
+              <option value="high"${taskPriorityFilter === 'high' ? ' selected' : ''}>High</option>
+              <option value="medium"${taskPriorityFilter === 'medium' ? ' selected' : ''}>Medium</option>
+              <option value="low"${taskPriorityFilter === 'low' ? ' selected' : ''}>Low</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="task-list">
+          ${filtered.length > 0
+            ? filtered.map((t) => renderTaskRowHtml(t, today)).join('')
+            : `<div class="empty-state">
+                <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+                <h3>No tasks in "${escapeHtml(taskFilter)}"</h3>
+                <p>Add a task above or switch filters to see the rest of your backlog.</p>
+                <button type="button" class="btn btn-secondary btn-sm" id="emptyNewTaskBtn">Create Task</button>
+              </div>`}
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#newTaskBtn')?.addEventListener('click', () => openTaskModal(null, { dueDate: taskFilter === 'upcoming' ? addDays(today, 1) : today }));
+    container.querySelector('#emptyNewTaskBtn')?.addEventListener('click', () => openTaskModal(null, { dueDate: today }));
+
+    container.querySelector('#tasksQuickAddForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = container.querySelector('#tasksQuickAddInput');
+      const title = input.value.trim();
+      if (!title) return;
+      quickTaskDraft = '';
+      input.value = '';
+      upsertRecord('Tasks', {
+        id: uid('task'),
+        title,
+        dueDate: taskFilter === 'upcoming' ? addDays(today, 1) : today,
+        startTime: '',
+        endTime: '',
+        priority: taskPriorityFilter === 'all' ? 'medium' : taskPriorityFilter,
+        recurrence: 'none',
+        subtasksJson: '[]',
+        mandalaGoalId: '',
+        completed: false,
+        completedAt: '',
+        deleted: false,
+      });
+      toast('Task added', 'success');
+    });
+
+    container.querySelectorAll('[data-task-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        taskFilter = btn.dataset.taskFilter;
+        renderTasksView();
+      });
+    });
+
+    container.querySelector('#taskPrioritySelect')?.addEventListener('change', (e) => {
+      taskPriorityFilter = e.target.value;
+      renderTasksView();
+    });
+
+    bindTaskRowEvents(container);
+  }
+
+  function bindTaskRowEvents(container) {
+    container.querySelectorAll('[data-toggle-task]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleTaskComplete(btn.dataset.toggleTask);
+      });
+    });
+
+    container.querySelectorAll('[data-expand-task]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.expandTask;
+        if (expandedTaskIds.has(id)) expandedTaskIds.delete(id);
+        else expandedTaskIds.add(id);
+        renderCurrentView();
+      });
+    });
+
+    container.querySelectorAll('[data-edit-task]').forEach((el) => {
+      el.addEventListener('click', () => openTaskModal(el.dataset.editTask));
+    });
+
+    container.querySelectorAll('[data-toggle-subtask]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.toggleSubtask;
+        const idx = Number(btn.dataset.subtaskIdx);
+        const task = state.Tasks.find((t) => t.id === id);
+        if (!task) return;
+        const subtasks = safeJsonArray(task.subtasksJson);
+        if (!subtasks[idx]) return;
+        subtasks[idx].completed = !subtasks[idx].completed;
+        upsertRecord('Tasks', { id: task.id, subtasksJson: JSON.stringify(subtasks) });
+      });
+    });
+  }
+
+  function toggleTaskComplete(id) {
+    const task = state.Tasks.find((t) => t.id === id);
+    if (!task) return;
+    const nextDone = !task.completed;
+    upsertRecord('Tasks', {
+      id: task.id,
+      completed: nextDone,
+      completedAt: nextDone ? nowIso() : '',
+    });
+
+    // Spawn next recurring occurrence when marking a recurring task complete
+    if (nextDone && task.recurrence && task.recurrence !== 'none') {
+      const baseDate = task.dueDate || toDateStr();
+      let nextDate = baseDate;
+      if (task.recurrence === 'daily') nextDate = addDays(baseDate, 1);
+      else if (task.recurrence === 'weekly') nextDate = addDays(baseDate, 7);
+      else if (task.recurrence === 'monthly') nextDate = addMonths(baseDate, 1);
+
+      const resetSubtasks = safeJsonArray(task.subtasksJson).map((s) => ({
+        title: s.title,
+        completed: false,
+      }));
+      upsertRecord('Tasks', {
+        id: uid('task'),
+        title: task.title,
+        dueDate: nextDate,
+        startTime: task.startTime || '',
+        endTime: task.endTime || '',
+        priority: task.priority || 'medium',
+        recurrence: task.recurrence,
+        subtasksJson: JSON.stringify(resetSubtasks),
+        mandalaGoalId: task.mandalaGoalId || '',
+        completed: false,
+        completedAt: '',
+        deleted: false,
+      });
+      toast(`Completed! Next occurrence scheduled for ${formatFriendlyDate(nextDate)}.`, 'success');
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // RENDER: HABITS VIEW (With flexible schedules & 30-day heatmap)
+  // --------------------------------------------------------------------------
+  function renderHabitMiniCardHtml(h, today) {
+    const log = getHabitLog(h.id, today);
+    const isNumeric = h.type === 'numeric';
+    const target = Number(h.targetValue) || 1;
+    const val = log ? Number(log.value) || 0 : 0;
+    const done = Boolean(log && log.completed);
+    const pct = isNumeric ? Math.min(100, Math.round((val / target) * 100)) : (done ? 100 : 0);
+    const streak = computeHabitStreak(h, today);
+    const color = safeColor(h.color, '#6366F1');
+    const unit = h.unit ? ` ${escapeHtml(h.unit)}` : '';
+
+    return `
+      <div class="habit-mini-card${done ? ' completed' : ''}" style="--habit-color:${escapeHtml(color)}">
+        <div class="habit-card-top">
+          <div style="min-width:0;cursor:pointer;" data-edit-habit="${escapeHtml(h.id)}">
+            <div class="habit-name">${escapeHtml(h.title)}</div>
+            <div class="habit-target tabular">${isNumeric ? `Target: ${target}${unit}` : 'Daily check-in'}</div>
+          </div>
+          <span class="streak-badge tabular" title="Current schedule-aware streak">🔥 ${streak}</span>
+        </div>
+
+        ${isNumeric ? `
+          <div class="stepper-row">
+            <button type="button" class="stepper-btn" data-habit-dec="${escapeHtml(h.id)}" aria-label="Decrease ${escapeHtml(h.title)}">−</button>
+            <span class="stepper-val tabular">${val} / ${target}${unit}</span>
+            <button type="button" class="stepper-btn" data-habit-inc="${escapeHtml(h.id)}" aria-label="Increase ${escapeHtml(h.title)}">+</button>
+          </div>
+          <div class="habit-progress-bar"><div class="habit-progress-fill" style="width:${pct}%"></div></div>
+        ` : `
+          <button type="button" class="habit-toggle-btn${done ? ' done' : ''}" data-habit-toggle="${escapeHtml(h.id)}">
+            ${done
+              ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg> Completed'
+              : 'Mark Done'}
+          </button>
+        `}
+      </div>
+    `;
+  }
+
+  function renderHabitFullCardHtml(h, today) {
+    const log = getHabitLog(h.id, today);
+    const isNumeric = h.type === 'numeric';
+    const target = Number(h.targetValue) || 1;
+    const val = log ? Number(log.value) || 0 : 0;
+    const done = Boolean(log && log.completed);
+    const pct = isNumeric ? Math.min(100, Math.round((val / target) * 100)) : (done ? 100 : 0);
+    const streak = computeHabitStreak(h, today);
+    const color = safeColor(h.color, '#6366F1');
+    const unit = h.unit ? ` ${escapeHtml(h.unit)}` : '';
+    const sched = getHabitScheduleDays(h);
+    const goal = getMandalaGoalLabel(h.mandalaGoalId);
+
+    // 30-day mini heatmap (oldest -> today)
+    let cellsHtml = '';
+    let completedLast30 = 0;
+    let scheduledLast30 = 0;
+    for (let i = 29; i >= 0; i--) {
+      const ds = addDays(today, -i);
+      const isSched = sched.includes(parseLocalDate(ds).getDay());
+      const l = getHabitLog(h.id, ds);
+      const isDone = Boolean(l && l.completed);
+      const isPartial = isNumeric && l && Number(l.value) > 0 && !isDone;
+      if (isSched) {
+        scheduledLast30++;
+        if (isDone) completedLast30++;
+      }
+      const cls = ['heatmap-cell'];
+      if (!isSched && !isDone) cls.push('rest');
+      else if (isDone) cls.push('done');
+      else if (isPartial) cls.push('partial');
+      if (i === 0) cls.push('today');
+      cellsHtml += `<div class="${cls.join(' ')}" title="${escapeHtml(ds)}${isDone ? ' • Done' : (isSched ? ' • Missed' : ' • Rest day')}"></div>`;
+    }
+    const consistencyPct = scheduledLast30 > 0 ? Math.round((completedLast30 / scheduledLast30) * 100) : 0;
+    const isTodayScheduled = sched.includes(parseLocalDate(today).getDay());
+
+    return `
+      <div class="card habit-full-card" style="--habit-color:${escapeHtml(color)}">
+        <div class="habit-card-top">
+          <div style="min-width:0;">
+            <div class="habit-name" style="font-size:16px;">${escapeHtml(h.title)}</div>
+            <div class="habit-target tabular">
+              ${isNumeric ? `${target}${unit} / scheduled day` : 'Boolean check-in'}
+              ${!isTodayScheduled ? ' • <span style="color:var(--accent-text);font-weight:600;">Rest day today</span>' : ''}
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span class="streak-badge tabular">🔥 ${streak}d</span>
+            <button type="button" class="icon-btn sm" data-edit-habit="${escapeHtml(h.id)}" aria-label="Edit habit">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="habit-days-pills">
+            ${WEEKDAY_ORDER.map((d) => `<span class="day-pill${sched.includes(d) ? ' on' : ''}">${WEEKDAY_SHORT[d]}</span>`).join('')}
+          </div>
+          ${goal ? `<span class="chip"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
+        </div>
+
+        ${isNumeric ? `
+          <div class="stepper-row">
+            <button type="button" class="stepper-btn" data-habit-dec="${escapeHtml(h.id)}">−</button>
+            <span class="stepper-val tabular">${val} / ${target}${unit}</span>
+            <button type="button" class="stepper-btn" data-habit-inc="${escapeHtml(h.id)}">+</button>
+          </div>
+          <div class="habit-progress-bar"><div class="habit-progress-fill" style="width:${pct}%"></div></div>
+        ` : `
+          <button type="button" class="habit-toggle-btn${done ? ' done' : ''}" data-habit-toggle="${escapeHtml(h.id)}">
+            ${done
+              ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg> Completed Today'
+              : (isTodayScheduled ? 'Mark Completed Today' : 'Log Bonus Today')}
+          </button>
+        `}
+
+        <div>
+          <div class="heatmap-label">
+            <span>Last 30 Days</span>
+            <span class="tabular">${consistencyPct}% (${completedLast30}/${scheduledLast30})</span>
+          </div>
+          <div class="heatmap-grid">${cellsHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHabitsView() {
+    const container = document.getElementById('view-habits');
+    if (!container) return;
+
+    const today = toDateStr();
+    const habits = getActive('Habits');
+
+    container.innerHTML = `
+      <div class="view-header">
+        <div>
+          <h1>Habits</h1>
+          <p class="view-header-sub">Flexible weekly schedules, numeric targets &amp; 30-day consistency heatmaps</p>
+        </div>
+        <div class="view-header-actions">
+          <button type="button" class="btn btn-primary" id="newHabitBtn">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            New Habit
+          </button>
+        </div>
+      </div>
+
+      ${habits.length > 0
+        ? `<div class="habits-full-grid">${habits.map((h) => renderHabitFullCardHtml(h, today)).join('')}</div>`
+        : `<div class="card empty-state" style="padding:48px 24px;">
+            <div class="empty-state-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
+            <h3>No habits tracked yet</h3>
+            <p>Create boolean check-ins or numeric targets (e.g., 8 glasses, 45 mins) with custom rest days that protect your streak.</p>
+            <button type="button" class="btn btn-primary" id="emptyNewHabitBtn">Create First Habit</button>
+          </div>`}
+    `;
+
+    container.querySelector('#newHabitBtn')?.addEventListener('click', () => openHabitModal());
+    container.querySelector('#emptyNewHabitBtn')?.addEventListener('click', () => openHabitModal());
+    bindHabitControlEvents(container, today);
+  }
+
+  function bindHabitControlEvents(container, today) {
+    container.querySelectorAll('[data-habit-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habit = state.Habits.find((h) => h.id === btn.dataset.habitToggle);
+        if (!habit) return;
+        const log = getHabitLog(habit.id, today);
+        setHabitLog(habit, today, !(log && log.completed));
+      });
+    });
+
+    container.querySelectorAll('[data-habit-inc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habit = state.Habits.find((h) => h.id === btn.dataset.habitInc);
+        if (!habit) return;
+        const log = getHabitLog(habit.id, today);
+        const cur = log ? Number(log.value) || 0 : 0;
+        const step = Number(habit.targetValue) < 3 ? 0.5 : 1;
+        setHabitLog(habit, today, Math.round((cur + step) * 100) / 100);
+      });
+    });
+
+    container.querySelectorAll('[data-habit-dec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habit = state.Habits.find((h) => h.id === btn.dataset.habitDec);
+        if (!habit) return;
+        const log = getHabitLog(habit.id, today);
+        const cur = log ? Number(log.value) || 0 : 0;
+        const step = Number(habit.targetValue) < 3 ? 0.5 : 1;
+        setHabitLog(habit, today, Math.max(0, Math.round((cur - step) * 100) / 100));
+      });
+    });
+
+    container.querySelectorAll('[data-edit-habit]').forEach((el) => {
+      el.addEventListener('click', () => openHabitModal(el.dataset.editHabit));
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // PLACEHOLDER VIEWS (Replaced cleanly in Phases 3 & 4)
+  // --------------------------------------------------------------------------
+  function renderPhaseStub(sectionId, title, subtitle, phaseLabel) {
+    const el = document.getElementById(sectionId);
+    if (!el) return;
+    el.innerHTML = `
+      <div class="card phase-preview-card">
+        <div class="empty-state-icon" style="width:52px;height:52px;margin-bottom:16px;">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </div>
+        <span class="chip" style="background:var(--accent-soft);color:var(--accent-text);border:none;margin-bottom:12px;">${escapeHtml(phaseLabel)}</span>
+        <h2 style="font-size:22px;font-weight:800;margin-bottom:8px;">${escapeHtml(title)}</h2>
+        <p style="color:var(--text-muted);font-size:14px;max-width:420px;margin:0 auto 20px;">${escapeHtml(subtitle)}</p>
+        <button type="button" class="btn btn-secondary" data-back-today>← Back to Today</button>
+      </div>
+    `;
+    el.querySelector('[data-back-today]')?.addEventListener('click', () => navigateTo('today'));
+  }
+
+  // --------------------------------------------------------------------------
+  // MODALS: SETTINGS, TASK, HABIT
+  // --------------------------------------------------------------------------
+  function openModal(id) {
+    document.getElementById(id)?.classList.remove('hidden');
+  }
+
+  function closeModal(id) {
+    document.getElementById(id)?.classList.add('hidden');
+  }
+
+  function openSettingsModal() {
+    document.getElementById('settingApiUrl').value = config.apiUrl;
+    document.getElementById('settingSecretKey').value = config.secretKey;
+    document.getElementById('settingsTestStatus').className = 'hidden';
+    updateSyncIndicators();
+    openModal('settingsModal');
+  }
+
+  // Task Modal State
+  let draftSubtasks = [];
+
+  function renderSubtaskBuilder() {
+    const list = document.getElementById('subtaskBuilderList');
+    if (!list) return;
+    list.innerHTML = draftSubtasks.map((st, idx) => `
+      <div class="subtask-builder-item">
+        <span>${escapeHtml(st.title)}</span>
+        <button type="button" class="icon-btn sm" data-remove-subtask="${idx}" aria-label="Remove subtask">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    `).join('');
+    list.querySelectorAll('[data-remove-subtask]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draftSubtasks.splice(Number(btn.dataset.removeSubtask), 1);
+        renderSubtaskBuilder();
+      });
+    });
+  }
+
+  function openTaskModal(taskId = null, defaults = {}) {
+    const existing = taskId ? state.Tasks.find((t) => t.id === taskId) : null;
+    document.getElementById('taskModalTitle').textContent = existing ? 'Edit Task' : 'New Task';
+    document.getElementById('taskId').value = existing ? existing.id : '';
+    document.getElementById('taskTitle').value = existing ? existing.title : (defaults.title || '');
+    document.getElementById('taskDueDate').value = existing ? (existing.dueDate || '') : (defaults.dueDate || toDateStr());
+    document.getElementById('taskStartTime').value = existing ? (existing.startTime || '') : (defaults.startTime || '');
+    document.getElementById('taskEndTime').value = existing ? (existing.endTime || '') : (defaults.endTime || '');
+    document.getElementById('taskPriority').value = existing ? (existing.priority || 'medium') : (defaults.priority || 'medium');
+    document.getElementById('taskRecurrence').value = existing ? (existing.recurrence || 'none') : (defaults.recurrence || 'none');
+    populateMandalaSelect(
+      document.getElementById('taskMandalaGoal'),
+      existing ? (existing.mandalaGoalId || '') : (defaults.mandalaGoalId || '')
+    );
+    draftSubtasks = existing ? safeJsonArray(existing.subtasksJson).map((s) => ({ title: s.title, completed: Boolean(s.completed) })) : [];
+    renderSubtaskBuilder();
+    document.getElementById('newSubtaskInput').value = '';
+    document.getElementById('deleteTaskBtn').classList.toggle('hidden', !existing);
+    openModal('taskModal');
+    setTimeout(() => document.getElementById('taskTitle').focus(), 60);
+  }
+
+  // Habit Modal State
+  let draftHabitColor = HABIT_COLORS[0];
+
+  function renderHabitColorPicker() {
+    const row = document.getElementById('habitColorPicker');
+    if (!row) return;
+    row.innerHTML = HABIT_COLORS.map((hex) => `
+      <button type="button" class="swatch-btn${draftHabitColor === hex ? ' selected' : ''}" data-swatch="${hex}" style="background:${hex}" aria-label="Color ${hex}"></button>
+    `).join('');
+    row.querySelectorAll('[data-swatch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draftHabitColor = btn.dataset.swatch;
+        renderHabitColorPicker();
+      });
+    });
+  }
+
+  function openHabitModal(habitId = null, defaults = {}) {
+    const existing = habitId ? state.Habits.find((h) => h.id === habitId) : null;
+    document.getElementById('habitModalTitle').textContent = existing ? 'Edit Habit' : 'New Habit';
+    document.getElementById('habitId').value = existing ? existing.id : '';
+    document.getElementById('habitTitle').value = existing ? existing.title : (defaults.title || '');
+    const type = existing ? (existing.type || 'boolean') : (defaults.type || 'boolean');
+    document.getElementById('habitType').value = type;
+    document.getElementById('habitNumericFields').classList.toggle('hidden', type !== 'numeric');
+    document.getElementById('habitTargetValue').value = existing ? (existing.targetValue || 1) : (defaults.targetValue || 8);
+    document.getElementById('habitUnit').value = existing ? (existing.unit || '') : (defaults.unit || '');
+    populateMandalaSelect(
+      document.getElementById('habitMandalaGoal'),
+      existing ? (existing.mandalaGoalId || '') : (defaults.mandalaGoalId || '')
+    );
+
+    const sched = existing ? getHabitScheduleDays(existing) : [0, 1, 2, 3, 4, 5, 6];
+    document.querySelectorAll('#habitWeekdayPicker .weekday-btn').forEach((btn) => {
+      btn.classList.toggle('selected', sched.includes(Number(btn.dataset.day)));
+    });
+
+    draftHabitColor = existing ? safeColor(existing.color, HABIT_COLORS[0]) : (defaults.color || HABIT_COLORS[0]);
+    renderHabitColorPicker();
+    document.getElementById('deleteHabitBtn').classList.toggle('hidden', !existing);
+    openModal('habitModal');
+    setTimeout(() => document.getElementById('habitTitle').focus(), 60);
+  }
+
+  // --------------------------------------------------------------------------
+  // GLOBAL EVENT BINDINGS & INIT
+  // --------------------------------------------------------------------------
+  function bindGlobalListeners() {
+    // Sidebar collapse
+    const sidebar = document.getElementById('sidebar');
+    if (localStorage.getItem(STORAGE_KEYS.SIDEBAR) === 'collapsed') {
+      sidebar?.classList.add('collapsed');
+    }
+    document.getElementById('sidebarCollapseBtn')?.addEventListener('click', () => {
+      sidebar.classList.toggle('collapsed');
+      localStorage.setItem(STORAGE_KEYS.SIDEBAR, sidebar.classList.contains('collapsed') ? 'collapsed' : 'expanded');
+    });
+
+    // Navigation buttons
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        navigateTo(btn.dataset.view);
+        if (btn.hasAttribute('data-close-sheet')) closeModal('mobileMoreSheet');
+      });
+    });
+
+    // Mobile More sheet
+    document.getElementById('mobileMoreBtn')?.addEventListener('click', () => openModal('mobileMoreSheet'));
+    document.getElementById('sheetSyncBtn')?.addEventListener('click', () => {
+      closeModal('mobileMoreSheet');
+      syncNow();
+    });
+    document.getElementById('sheetSettingsBtn')?.addEventListener('click', () => {
+      closeModal('mobileMoreSheet');
+      openSettingsModal();
+    });
+
+    // Theme toggles
+    document.getElementById('sidebarThemeBtn')?.addEventListener('click', toggleTheme);
+    document.getElementById('mobileThemeBtn')?.addEventListener('click', toggleTheme);
+
+    // Settings triggers
+    document.getElementById('sidebarSettingsBtn')?.addEventListener('click', openSettingsModal);
+    document.getElementById('mobileSettingsBtn')?.addEventListener('click', openSettingsModal);
+
+    // Sync triggers
+    document.getElementById('sidebarSyncBtn')?.addEventListener('click', () => syncNow());
+    document.querySelectorAll('.mobile-topbar [data-sync-pill]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        if (!isConfigured()) openSettingsModal();
+        else syncNow();
+      });
+    });
+
+    // Close modals via button or backdrop click
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+    });
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) backdrop.classList.add('hidden');
+      });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => m.classList.add('hidden'));
+      }
+    });
+
+    // Settings Form
+    document.getElementById('settingsForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const apiUrl = document.getElementById('settingApiUrl').value.trim();
+      const secretKey = document.getElementById('settingSecretKey').value;
+      if (apiUrl && !/^https:\/\/script\.google\.com\//.test(apiUrl)) {
+        showSettingsBanner(document.getElementById('settingsTestStatus'), 'warning', 'URL should start with https://script.google.com/ — saved anyway.');
+      }
+      saveConfig({ apiUrl, secretKey });
+      refreshInitialSyncStatus();
+      closeModal('settingsModal');
+      if (isConfigured()) {
+        toast('Settings saved — syncing workspace…', 'success');
+        await syncNow({ syncCalendar: true });
+      } else {
+        toast('Running in offline-only mode until connected.');
+      }
+    });
+
+    document.getElementById('testConnectionBtn')?.addEventListener('click', testConnection);
+    document.getElementById('settingsSyncNowBtn')?.addEventListener('click', () => syncNow());
+    document.getElementById('settingsSyncCalBtn')?.addEventListener('click', () => syncNow({ syncCalendar: true }));
+
+    document.getElementById('exportDataBtn')?.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `2027-life-os-backup-${toDateStr()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Backup JSON downloaded', 'success');
+    });
+
+    document.getElementById('resetLocalBtn')?.addEventListener('click', () => {
+      if (!confirm('Clear local cache on this device? Your Google Sheets data will remain safe and re-sync when connected.')) return;
+      state = createEmptyState();
+      persistState();
+      emitChange();
+      toast('Local cache cleared', 'success');
+      if (isConfigured() && navigator.onLine) syncNow();
+    });
+
+    // Task Form
+    document.getElementById('addSubtaskBtn')?.addEventListener('click', () => {
+      const input = document.getElementById('newSubtaskInput');
+      const title = input.value.trim();
+      if (!title) return;
+      draftSubtasks.push({ title, completed: false });
+      input.value = '';
+      renderSubtaskBuilder();
+    });
+    document.getElementById('newSubtaskInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('addSubtaskBtn').click();
+      }
+    });
+
+    document.getElementById('taskForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('taskId').value || uid('task');
+      const title = document.getElementById('taskTitle').value.trim();
+      if (!title) return;
+      const existing = state.Tasks.find((t) => t.id === id);
+
+      // Include any typed-but-unclicked subtask
+      const pendingSub = document.getElementById('newSubtaskInput').value.trim();
+      if (pendingSub) draftSubtasks.push({ title: pendingSub, completed: false });
+
+      upsertRecord('Tasks', {
+        id,
+        title,
+        dueDate: document.getElementById('taskDueDate').value,
+        startTime: document.getElementById('taskStartTime').value,
+        endTime: document.getElementById('taskEndTime').value,
+        priority: document.getElementById('taskPriority').value,
+        recurrence: document.getElementById('taskRecurrence').value,
+        subtasksJson: JSON.stringify(draftSubtasks),
+        mandalaGoalId: document.getElementById('taskMandalaGoal').value,
+        completed: existing ? Boolean(existing.completed) : false,
+        completedAt: existing ? (existing.completedAt || '') : '',
+        deleted: false,
+      });
+      closeModal('taskModal');
+      toast(existing ? 'Task updated' : 'Task created', 'success');
+    });
+
+    document.getElementById('deleteTaskBtn')?.addEventListener('click', () => {
+      const id = document.getElementById('taskId').value;
+      if (!id) return;
+      if (!confirm('Delete this task?')) return;
+      softDeleteRecord('Tasks', id);
+      closeModal('taskModal');
+      toast('Task deleted');
+    });
+
+    // Habit Form
+    document.getElementById('habitType')?.addEventListener('change', (e) => {
+      document.getElementById('habitNumericFields').classList.toggle('hidden', e.target.value !== 'numeric');
+    });
+
+    document.querySelectorAll('#habitWeekdayPicker .weekday-btn').forEach((btn) => {
+      btn.addEventListener('click', () => btn.classList.toggle('selected'));
+    });
+
+    document.getElementById('habitForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('habitId').value || uid('habit');
+      const title = document.getElementById('habitTitle').value.trim();
+      if (!title) return;
+      const type = document.getElementById('habitType').value;
+      const selectedDays = Array.from(document.querySelectorAll('#habitWeekdayPicker .weekday-btn.selected'))
+        .map((b) => Number(b.dataset.day));
+      if (selectedDays.length === 0) {
+        toast('Select at least one scheduled day.', 'error');
+        return;
+      }
+      const existing = state.Habits.find((h) => h.id === id);
+      upsertRecord('Habits', {
+        id,
+        title,
+        type,
+        targetValue: type === 'numeric' ? Math.max(0.5, Number(document.getElementById('habitTargetValue').value) || 1) : 1,
+        unit: type === 'numeric' ? document.getElementById('habitUnit').value.trim() : '',
+        scheduleDaysJson: JSON.stringify(selectedDays),
+        mandalaGoalId: document.getElementById('habitMandalaGoal').value,
+        color: draftHabitColor,
+        deleted: false,
+      });
+      closeModal('habitModal');
+      toast(existing ? 'Habit updated' : 'Habit created', 'success');
+    });
+
+    document.getElementById('deleteHabitBtn')?.addEventListener('click', () => {
+      const id = document.getElementById('habitId').value;
+      if (!id) return;
+      if (!confirm('Delete this habit? Historical logs remain archived in Google Sheets.')) return;
+      softDeleteRecord('Habits', id);
+      closeModal('habitModal');
+      toast('Habit deleted');
+    });
+
+    // Online / Offline / Focus auto-sync hooks
+    window.addEventListener('online', () => {
+      refreshInitialSyncStatus();
+      if (isConfigured()) syncNow({ silent: true });
+    });
+    window.addEventListener('offline', () => {
+      setSyncStatus('offline');
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && isConfigured() && navigator.onLine) {
+        if (Date.now() - syncState.lastFocusPullMs > 45000) {
+          syncState.lastFocusPullMs = Date.now();
+          syncNow({ silent: true });
+        }
+      }
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // SERVICE WORKER REGISTRATION & UPDATE TOAST
+  // --------------------------------------------------------------------------
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    let refreshing = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      const showUpdateBanner = (worker) => {
+        const banner = document.getElementById('swUpdateBanner');
+        if (!banner) return;
+        banner.classList.remove('hidden');
+        document.getElementById('swReloadBtn').onclick = () => {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        };
+        document.getElementById('swDismissBtn').onclick = () => {
+          banner.classList.add('hidden');
+        };
+      };
+
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        showUpdateBanner(reg.waiting);
+      }
+
+      reg.addEventListener('updatefound', () => {
+        const newWorker = reg.installing;
+        if (!newWorker) return;
+        newWorker.addEventListener('statechange', () => {
+          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            showUpdateBanner(newWorker);
+          }
+        });
+      });
+    }).catch((err) => {
+      console.warn('SW registration failed:', err);
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // REGISTER CORE VIEW RENDERERS & BOOT
+  // --------------------------------------------------------------------------
+  registerViewRenderer('today', renderToday);
+  registerViewRenderer('tasks', renderTasksView);
+  registerViewRenderer('habits', renderHabitsView);
+  registerViewRenderer('mandala', () => renderPhaseStub(
+    'view-mandala',
+    '64-Goal Mandala Chart',
+    'Interactive 9×9 Harada Method grid with mobile 3×3 pillar zoom, task/habit linking, and live progress rollup arrives in Phase 3.',
+    'Coming in Phase 3'
+  ));
+  registerViewRenderer('calendar', () => renderPhaseStub(
+    'view-calendar',
+    'Calendar & Google Sync',
+    'Month, Week, and Day views combining Google Calendar events, time-blocked tasks, habit heat dots, and journal indicators arrive in Phase 3.',
+    'Coming in Phase 3'
+  ));
+  registerViewRenderer('journal', () => renderPhaseStub(
+    'view-journal',
+    'Structured Journal',
+    'Mood & energy tracking, wins, gratitude, reflection, client-side compressed Drive photos, and monthly Google Docs sync arrive in Phase 4.',
+    'Coming in Phase 4'
+  ));
+  registerViewRenderer('vision', () => renderPhaseStub(
+    'view-vision',
+    'Dual-Mode Vision Board',
+    'Switch effortlessly between a filterable Masonry Grid and a Freeform drag-and-drop Canvas synced to Google Sheets & Drive in Phase 4.',
+    'Coming in Phase 4'
+  ));
+
+  // Public namespace so Phases 3 & 4 plug in cleanly
+  window.LifeOS = {
+    getState: () => state,
+    getConfig: () => config,
+    isConfigured,
+    store: {
+      upsertRecord,
+      softDeleteRecord,
+      getActive,
+      subscribe,
+      persistState,
+      markDirty,
+      getHabitLog,
+      setHabitLog,
+      isHabitScheduledOn,
+      computeHabitStreak,
+      getHabitScheduleDays,
+      getMandalaGoalLabel,
+      populateMandalaSelect,
+    },
+    sync: {
+      syncNow,
+      apiPost,
+      scheduleBackgroundSync,
+      getStatus: () => syncState.status,
+    },
+    ui: {
+      navigateTo,
+      registerViewRenderer,
+      renderCurrentView,
+      openTaskModal,
+      openHabitModal,
+      openSettingsModal,
+      openModal,
+      closeModal,
+      toast,
+    },
+    utils: {
+      escapeHtml,
+      safeColor,
+      uid,
+      nowIso,
+      toDateStr,
+      parseLocalDate,
+      addDays,
+      addMonths,
+      formatFriendlyDate,
+      formatTime12,
+      safeJsonArray,
+    },
+  };
+
+  function boot() {
+    isBooted = true;
+    updateThemeButtons(document.documentElement.getAttribute('data-theme') || 'light');
+    bindGlobalListeners();
+    subscribe(() => renderCurrentView());
+    refreshInitialSyncStatus();
+
+    const hashView = location.hash.replace('#', '').trim();
+    navigateTo(VIEW_TITLES[hashView] ? hashView : 'today');
+
+    registerServiceWorker();
+
+    // Prompt first-launch setup gently without blocking offline access
+    if (!isConfigured()) {
+      setTimeout(() => openSettingsModal(), 350);
+    } else if (navigator.onLine) {
+      syncState.lastFocusPullMs = Date.now();
+      syncNow({ silent: true });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();

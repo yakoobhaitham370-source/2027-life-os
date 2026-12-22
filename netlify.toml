@@ -1,0 +1,39 @@
+# 2027 Life OS — Netlify Deployment Configuration
+
+[build]
+  publish = "."
+  command = ""
+
+# Ensure the Service Worker is always checked fresh for PWA updates
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache, no-store, must-revalidate"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/manifest.json"
+  [headers.values]
+    Content-Type = "application/manifest+json; charset=utf-8"
+    Cache-Control = "public, max-age=3600"
+
+# Security headers (allows Google Fonts + Apps Script fetch + Drive images)
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+# Do not accidentally serve Apps Script backend source publicly
+[[redirects]]
+  from = "/Code.gs"
+  to = "/index.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

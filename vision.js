@@ -492,6 +492,7 @@
     modal.querySelector('#vbClearImgBtn').addEventListener('click', () => {
       modalUploadedUrl = '';
       modal.querySelector('#vbImageUrl').value = '';
+      modal.querySelector('#vbPhotoFile').value = '';
       modal.querySelector('#vbUploadStatus').textContent = '';
       updatePreview('');
     });
@@ -529,7 +530,7 @@
       const existing = window.LifeOS.getState().VisionBoard.find((c) => c.id === id);
       const imageUrl = modalImgSourceMode === 'url'
         ? safeImg(modal.querySelector('#vbImageUrl').value.trim())
-        : safeImg(modalUploadedUrl || (existing ? existing.imageUrl : ''));
+        : safeImg(modalUploadedUrl);
 
       const title = modal.querySelector('#vbTitle').value.trim();
       const affirmation = modal.querySelector('#vbAffirmation').value.trim();
@@ -588,6 +589,7 @@
     modal.querySelector('#vbTitle').value = existing ? (existing.title || '') : '';
     modal.querySelector('#vbAffirmation').value = existing ? (existing.affirmation || '') : '';
     modal.querySelector('#vbUploadStatus').textContent = '';
+    modal.querySelector('#vbPhotoFile').value = '';
     modal.querySelector('#vbUploadLabel').textContent = existing && existing.imageUrl ? 'Replace image' : 'Choose image (compressed to 1200px JPEG → Drive)';
 
     const existingUrl = existing ? (existing.imageUrl || '') : '';

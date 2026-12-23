@@ -587,6 +587,38 @@
     });
 
     try {
+      // Upload any offline-captured base64 images to Drive before sending to Sheets
+      // (prevents exceeding Google Sheets' 50,000-character cell limit).
+      const imageTargets = [
+        { table: 'JournalMeta', field: 'photoDriveUrl', prefix: 'journal' },
+        { table: 'VisionBoard', field: 'imageUrl', prefix: 'vision' },
+      ];
+      for (const target of imageTargets) {
+        const dirtyRecs = changes[target.table];
+        if (!Array.isArray(dirtyRecs)) continue;
+        const pk = TABLE_PK[target.table];
+        for (const rec of dirtyRecs) {
+          const rawVal = rec[target.field];
+          if (typeof rawVal !== 'string' || !rawVal.startsWith('data:image/')) continue;
+          const uploadRes = await apiPost({
+            action: 'uploadImage',
+            base64: rawVal,
+            mimeType: 'image/jpeg',
+            fileName: `${target.prefix}_${rec[pk]}.jpg`,
+          });
+          const uploadedUrl = uploadRes.url || uploadRes.directUrl;
+          if (!uploadedUrl) {
+            throw new Error(`Image upload for ${target.prefix} ${rec[pk]} returned no URL.`);
+          }
+          rec[target.field] = uploadedUrl;
+          const liveRec = state[target.table].find((r) => r[pk] === rec[pk]);
+          if (liveRec) {
+            liveRec[target.field] = uploadedUrl;
+            persistState();
+          }
+        }
+      }
+
       const result = hasChanges || options.syncCalendar
         ? await apiPost({
             action: 'sync',
@@ -2155,6 +2187,7 @@
     store: {
       upsertRecord,
       softDeleteRecord,
+      toggleTaskComplete,
       getActive,
       subscribe,
       persistState,

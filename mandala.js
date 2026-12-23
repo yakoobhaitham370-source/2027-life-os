@@ -767,14 +767,7 @@
 
     panel.querySelectorAll('[data-m-toggle-task]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const task = window.LifeOS.getState().Tasks.find((t) => t.id === btn.dataset.mToggleTask);
-        if (!task) return;
-        const nextDone = !task.completed;
-        store.upsertRecord('Tasks', {
-          id: task.id,
-          completed: nextDone,
-          completedAt: nextDone ? utils.nowIso() : '',
-        });
+        store.toggleTaskComplete(btn.dataset.mToggleTask);
         recalculateMandalaRollups();
         renderMandalaDrawer();
       });

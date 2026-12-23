@@ -142,6 +142,8 @@
   let tagFilter = 'all';
   let draftTags = [];
   let draftPhotoUrl = '';
+  let draftMood = '';
+  let draftEnergy = '';
   let isUploadingPhoto = false;
   let dirtyDraftDate = null; // tracks unsaved draft so background sync won't wipe typing
 
@@ -164,6 +166,8 @@
     const entry = getEntryByDate(dateStr);
     draftTags = entry ? safeJsonArray(entry.tagsJson).map((t) => String(t).trim().replace(/^#/, '')).filter(Boolean) : [];
     draftPhotoUrl = entry ? (entry.photoDriveUrl || '') : '';
+    draftMood = entry && entry.mood !== '' && entry.mood !== undefined && entry.mood !== null ? Number(entry.mood) : '';
+    draftEnergy = entry && entry.energy !== '' && entry.energy !== undefined && entry.energy !== null ? Number(entry.energy) : '';
     dirtyDraftDate = null;
   }
 
@@ -271,7 +275,7 @@
                 <label>Mood (1–5)</label>
                 <div class="rating-pills" id="jMoodPicker">
                   ${MOODS.map((m) => `
-                    <button type="button" class="rating-btn${Number(entry.mood) === m.value ? ' selected' : ''}" data-j-mood="${m.value}" title="${m.label}">
+                    <button type="button" class="rating-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-j-mood="${m.value}" title="${m.label}">
                       ${m.emoji}
                       <span>${m.value}</span>
                     </button>
@@ -282,7 +286,7 @@
                 <label>Energy (1–5)</label>
                 <div class="rating-pills" id="jEnergyPicker">
                   ${ENERGIES.map((en) => `
-                    <button type="button" class="rating-btn${Number(entry.energy) === en.value ? ' selected' : ''}" data-j-energy="${en.value}" title="${en.label}">
+                    <button type="button" class="rating-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-j-energy="${en.value}" title="${en.label}">
                       ${en.emoji}
                       <span>${en.value}</span>
                     </button>
@@ -429,9 +433,6 @@
   }
 
   function bindJournalEvents(container, entry) {
-    let selectedMood = entry.mood !== '' ? Number(entry.mood) : '';
-    let selectedEnergy = entry.energy !== '' ? Number(entry.energy) : '';
-
     const markDraft = () => { dirtyDraftDate = activeDate; };
     ['#jWins', '#jGratitude', '#jReflection', '#jNotes'].forEach((sel) => {
       container.querySelector(sel)?.addEventListener('input', markDraft);
@@ -453,17 +454,17 @@
     container.querySelectorAll('[data-j-mood]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const val = Number(btn.dataset.jMood);
-        selectedMood = selectedMood === val ? '' : val;
+        draftMood = draftMood === val ? '' : val;
         markDraft();
-        container.querySelectorAll('[data-j-mood]').forEach((b) => b.classList.toggle('selected', Number(b.dataset.jMood) === selectedMood));
+        container.querySelectorAll('[data-j-mood]').forEach((b) => b.classList.toggle('selected', Number(b.dataset.jMood) === draftMood));
       });
     });
     container.querySelectorAll('[data-j-energy]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const val = Number(btn.dataset.jEnergy);
-        selectedEnergy = selectedEnergy === val ? '' : val;
+        draftEnergy = draftEnergy === val ? '' : val;
         markDraft();
-        container.querySelectorAll('[data-j-energy]').forEach((b) => b.classList.toggle('selected', Number(b.dataset.jEnergy) === selectedEnergy));
+        container.querySelectorAll('[data-j-energy]').forEach((b) => b.classList.toggle('selected', Number(b.dataset.jEnergy) === draftEnergy));
       });
     });
 
@@ -505,7 +506,7 @@
         // Preserve typed textarea drafts across preview re-render
         const snap = readFormDraft(container);
         renderJournalView({ keepDraft: true });
-        applyFormDraft(container, snap, selectedMood, selectedEnergy);
+        applyFormDraft(container, snap, draftMood, draftEnergy);
       } catch (err) {
         isUploadingPhoto = false;
         if (statusEl) statusEl.textContent = err.message;
@@ -518,7 +519,7 @@
       markDraft();
       const snap = readFormDraft(container);
       renderJournalView({ keepDraft: true });
-      applyFormDraft(container, snap, selectedMood, selectedEnergy);
+      applyFormDraft(container, snap, draftMood, draftEnergy);
     });
 
     // Save entry
@@ -532,8 +533,8 @@
       const record = {
         id: existing ? existing.id : `journal_${activeDate}`,
         date: activeDate,
-        mood: selectedMood,
-        energy: selectedEnergy,
+        mood: draftMood,
+        energy: draftEnergy,
         wins: container.querySelector('#jWins').value.trim(),
         gratitude: container.querySelector('#jGratitude').value.trim(),
         reflection: container.querySelector('#jReflection').value.trim(),
@@ -592,7 +593,7 @@
       searchDebounce = setTimeout(() => {
         const snap = readFormDraft(container);
         renderJournalView({ keepDraft: true });
-        applyFormDraft(container, snap, selectedMood, selectedEnergy);
+        applyFormDraft(container, snap, draftMood, draftEnergy);
         const inp = container.querySelector('#jSearchInput');
         if (inp) {
           inp.focus();
@@ -605,14 +606,14 @@
       moodFilter = e.target.value;
       const snap = readFormDraft(container);
       renderJournalView({ keepDraft: true });
-      applyFormDraft(container, snap, selectedMood, selectedEnergy);
+      applyFormDraft(container, snap, draftMood, draftEnergy);
     });
 
     container.querySelector('#jTagFilter')?.addEventListener('change', (e) => {
       tagFilter = e.target.value;
       const snap = readFormDraft(container);
       renderJournalView({ keepDraft: true });
-      applyFormDraft(container, snap, selectedMood, selectedEnergy);
+      applyFormDraft(container, snap, draftMood, draftEnergy);
     });
 
     container.querySelectorAll('[data-open-jdate]').forEach((btn) => {

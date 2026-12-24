@@ -26,6 +26,7 @@
     'CalendarEvents',
     'JournalMeta',
     'VisionBoard',
+    'Books',
   ];
 
   const TABLE_PK = {
@@ -36,6 +37,7 @@
     CalendarEvents: 'id',
     JournalMeta: 'id',
     VisionBoard: 'id',
+    Books: 'id',
   };
 
   const DEFAULT_PILLARS = [
@@ -60,6 +62,7 @@
     calendar: 'Calendar',
     journal: 'Journal',
     vision: 'Vision Board',
+    books: '52 Books',
     review: 'Review',
   };
 
@@ -270,6 +273,7 @@
       CalendarEvents: [],
       JournalMeta: [],
       VisionBoard: [],
+      Books: [],
       _meta: {
         lastSyncedAt: null,
         dirty: {}, // { tableName: [id1, id2, ...] }
@@ -593,6 +597,7 @@
       const imageTargets = [
         { table: 'JournalMeta', field: 'photoDriveUrl', prefix: 'journal' },
         { table: 'VisionBoard', field: 'imageUrl', prefix: 'vision' },
+        { table: 'Books', field: 'coverUrl', prefix: 'book' },
       ];
       for (const target of imageTargets) {
         const dirtyRecs = changes[target.table];
@@ -833,7 +838,7 @@
     });
     const moreBtn = document.getElementById('mobileMoreBtn');
     if (moreBtn) {
-      moreBtn.classList.toggle('active', ['calendar', 'journal', 'vision', 'review'].includes(viewName));
+      moreBtn.classList.toggle('active', ['calendar', 'journal', 'vision', 'books', 'review'].includes(viewName));
     }
 
     const mobileTitle = document.getElementById('mobileHeaderTitle');
@@ -955,6 +960,20 @@
   // --------------------------------------------------------------------------
   // RENDER: VIEW DISPATCHER & BADGES
   // --------------------------------------------------------------------------
+  function getReadingPace(finishedCount) {
+    const yr = get2027Progress();
+    let expectedWeek = 0;
+    if (yr.phase === 'during') expectedWeek = Math.min(52, Math.max(1, Math.ceil(yr.dayOfYear / 7)));
+    else if (yr.phase === 'after') expectedWeek = 52;
+    const delta = finishedCount - expectedWeek;
+    if (yr.phase === 'before' && finishedCount === 0) {
+      return { expectedWeek: 0, delta: 0, label: 'Starts Jan 1', status: 'neutral', phase: yr.phase };
+    }
+    if (delta > 0) return { expectedWeek, delta, label: `Ahead +${delta}`, status: 'ahead', phase: yr.phase };
+    if (delta === 0) return { expectedWeek, delta: 0, label: 'On Track', status: 'on-track', phase: yr.phase };
+    return { expectedWeek, delta, label: `Behind ${delta}`, status: 'behind', phase: yr.phase };
+  }
+
   function updateNavBadges() {
     const today = toDateStr();
     const openTodayTasks = getActive('Tasks').filter((t) => !t.completed && t.dueDate && t.dueDate <= today).length;
@@ -963,11 +982,14 @@
       const log = getHabitLog(h.id, today);
       return !(log && log.completed);
     }).length;
+    const finishedBooks = getActive('Books').filter((b) => b.status === 'finished').length;
 
     const tb = document.getElementById('navBadgeTasks');
     if (tb) tb.textContent = String(openTodayTasks);
     const hb = document.getElementById('navBadgeHabits');
     if (hb) hb.textContent = String(pendingHabits);
+    const bb = document.getElementById('navBadgeBooks');
+    if (bb) bb.textContent = `${finishedBooks}/52`;
   }
 
   let quickTaskDraft = '';
@@ -1274,10 +1296,82 @@
             </button>
           </div>
         </div>
+
+        <!-- 6. Currently Reading • X/52 Widget -->
+        ${renderTodayReadingCardHtml()}
       </div>
     `;
 
     bindTodayEvents(container, today);
+  }
+
+  function renderTodayReadingCardHtml() {
+    const allBooks = getActive('Books');
+    const finishedCount = allBooks.filter((b) => b.status === 'finished').length;
+    const readingBooks = allBooks
+      .filter((b) => b.status === 'reading')
+      .sort((a, b) => (Number(a.weekNum) || 99) - (Number(b.weekNum) || 99));
+    const pace = getReadingPace(finishedCount);
+
+    const safeCover = (url) => {
+      const s = String(url || '').trim();
+      return (/^https?:\/\//i.test(s) || /^data:image\/(jpeg|png|webp|gif);base64,/i.test(s)) ? s : '';
+    };
+
+    const itemsHtml = readingBooks.length > 0
+      ? `<div class="today-reading-list">
+          ${readingBooks.map((b) => {
+            const cur = Math.max(0, Number(b.currentPage) || 0);
+            const tot = Math.max(0, Number(b.totalPages) || 0);
+            const pct = tot > 0 ? Math.min(100, Math.round((cur / tot) * 100)) : 0;
+            const cover = safeCover(b.coverUrl);
+            const initials = String(b.title || 'BK').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || 'BK';
+            return `
+              <div class="today-reading-item">
+                <button type="button" class="today-reading-cover" data-today-edit-book="${escapeHtml(b.id)}" aria-label="Edit ${escapeHtml(b.title)}">
+                  ${cover
+                    ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" />`
+                    : `<span class="tabular">${escapeHtml(initials)}</span>`}
+                </button>
+                <div class="today-reading-info" data-today-edit-book="${escapeHtml(b.id)}">
+                  <div class="today-reading-title">${escapeHtml(b.title || 'Untitled Book')}</div>
+                  <div class="today-reading-meta">
+                    ${b.author ? `${escapeHtml(b.author)} • ` : ''}<span class="tabular">${cur}${tot > 0 ? `/${tot}` : ''}p${tot > 0 ? ` (${pct}%)` : ''}</span>
+                  </div>
+                  <div class="progress-track" style="height:4px;margin-top:6px;">
+                    <div class="progress-fill" style="width:${pct}%"></div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm tabular" data-today-book-plus10="${escapeHtml(b.id)}" title="Add 10 pages">+10p</button>
+              </div>
+            `;
+          }).join('')}
+        </div>`
+      : `<div class="today-reading-empty">
+          <span>No book currently in progress. Pick one for Week ${pace.expectedWeek || 1} of 2027.</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="todayStartBookBtn">Start a Book</button>
+        </div>`;
+
+    return `
+      <div class="card bento-reading">
+        <div class="card-header" style="margin-bottom:12px;">
+          <div class="card-title-group">
+            <div class="card-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            </div>
+            <div>
+              <h2 class="card-title">Currently Reading • <span class="tabular">${finishedCount}/52</span></h2>
+              <p class="card-subtitle">
+                <span class="pace-chip pace-${escapeHtml(pace.status)} tabular">${escapeHtml(pace.label)}</span>
+                ${pace.expectedWeek > 0 ? ` · Week <span class="tabular">${pace.expectedWeek}</span> of 52` : ''}
+              </p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-goto="books">52 Books →</button>
+        </div>
+        ${itemsHtml}
+      </div>
+    `;
   }
 
   function bindTodayEvents(container, today) {
@@ -1291,6 +1385,32 @@
     container.querySelector('#todayAddHabitBtn')?.addEventListener('click', () => openHabitModal());
     container.querySelector('#todaySyncCalBtn')?.addEventListener('click', () => syncNow({ syncCalendar: true }));
     container.querySelector('#todayEmptyCalBtn')?.addEventListener('click', () => syncNow({ syncCalendar: true }));
+    container.querySelector('#todayStartBookBtn')?.addEventListener('click', () => {
+      if (window.LifeOS.books?.openBookModal) window.LifeOS.books.openBookModal(null, { status: 'reading' });
+      else navigateTo('books');
+    });
+    container.querySelectorAll('[data-today-edit-book]').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (window.LifeOS.books?.openBookModal) window.LifeOS.books.openBookModal(el.dataset.todayEditBook);
+        else navigateTo('books');
+      });
+    });
+    container.querySelectorAll('[data-today-book-plus10]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const b = state.Books.find((x) => x.id === btn.dataset.todayBookPlus10);
+        if (!b) return;
+        const tot = Number(b.totalPages) || 0;
+        const cur = Number(b.currentPage) || 0;
+        const next = tot > 0 ? Math.min(tot, cur + 10) : cur + 10;
+        upsertRecord('Books', { id: b.id, currentPage: next });
+        if (tot > 0 && next >= tot) {
+          toast(`Reached page ${tot} of "${b.title}"!`, 'success', 5500, {
+            label: 'Mark Finished',
+            onClick: () => upsertRecord('Books', { id: b.id, status: 'finished', currentPage: tot, finishedDate: toDateStr() }),
+          });
+        }
+      });
+    });
 
     container.querySelectorAll('[data-goto]').forEach((btn) => {
       btn.addEventListener('click', () => navigateTo(btn.dataset.goto));
@@ -2247,6 +2367,12 @@
     'Switch effortlessly between a filterable Masonry Grid and a Freeform drag-and-drop Canvas synced to Google Sheets & Drive in Phase 4.',
     'Coming in Phase 4'
   ));
+  registerViewRenderer('books', () => renderPhaseStub(
+    'view-books',
+    '52-Book Challenge',
+    'Track your 2027 reading list across 52 weeks with page steppers, Mandala pillars, covers, and takeaways.',
+    'Loading Books module…'
+  ));
   registerViewRenderer('review', () => renderPhaseStub(
     'view-review',
     'Weekly & Monthly Review',
@@ -2308,6 +2434,8 @@
       formatFriendlyDate,
       formatTime12,
       safeJsonArray,
+      get2027Progress,
+      getReadingPace,
     },
   };
 

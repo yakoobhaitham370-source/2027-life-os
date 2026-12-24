@@ -5,7 +5,7 @@
  * - Bypass for Google Apps Script API and non-GET requests
  */
 
-const CACHE_VERSION = 'lifeos-2027-v5.0.0';
+const CACHE_VERSION = 'lifeos-2027-v5.1.0';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 
@@ -18,6 +18,7 @@ const SHELL_ASSETS = [
   './calendar.js',
   './journal.js',
   './vision.js',
+  './books.js',
   './review.js',
   './extras.js',
   './manifest.json',

@@ -385,6 +385,13 @@
       run: () => window.LifeOS.calendar?.openEventModal(null, { date: toDateStr() }),
     });
     push('Quick Actions', {
+      title: 'Add Book',
+      meta: '52 Books',
+      keywords: 'read reading library book',
+      icon: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+      run: () => window.LifeOS.books?.openBookModal(null, { status: 'reading' }),
+    });
+    push('Quick Actions', {
       title: 'Start 25m Focus',
       meta: 'Timer',
       keywords: 'pomodoro timer deep work focus',
@@ -429,6 +436,7 @@
       ['calendar', 'Calendar', 'View'],
       ['journal', 'Journal', 'View'],
       ['vision', 'Vision Board', 'View'],
+      ['books', '52 Books', 'Reading Challenge'],
       ['review', 'Review', 'Weekly & Monthly'],
     ];
     views.forEach(([id, label, meta]) => {
@@ -453,6 +461,21 @@
             ? '<path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'
             : '<rect width="18" height="18" x="3" y="3" rx="3"/>',
           run: () => ui.openTaskModal(t.id),
+        });
+      });
+
+      const books = store.getActive('Books');
+      books.forEach((b) => {
+        const wk = Number(b.weekNum) >= 1 ? `W${String(b.weekNum).padStart(2, '0')}` : 'Book';
+        push('Books', {
+          title: b.title || 'Untitled Book',
+          meta: b.author ? `${b.author} · ${wk}` : wk,
+          keywords: `${b.author || ''} ${b.status || ''} book reading`,
+          icon: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+          run: () => {
+            ui.navigateTo('books');
+            setTimeout(() => window.LifeOS.books?.openBookModal(b.id), 40);
+          },
         });
       });
 

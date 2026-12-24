@@ -97,6 +97,11 @@
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
           <span class="nav-label">Vision Board</span>
         </button>
+        <button type="button" class="nav-item" data-view="books">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span class="nav-label">52 Books</span>
+          <span id="navBadgeBooks" class="nav-badge tabular">0/52</span>
+        </button>
         <button type="button" class="nav-item" data-view="review">
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-4"/><path d="M12 16V8"/><path d="M17 16v-6"/></svg>
           <span class="nav-label">Review</span>
@@ -163,6 +168,9 @@
 
       <!-- ==================== VIEW: VISION BOARD ==================== -->
       <section id="view-vision" class="view-section" aria-label="Vision Board"></section>
+
+      <!-- ==================== VIEW: 52 BOOKS ==================== -->
+      <section id="view-books" class="view-section" aria-label="52-Book Challenge"></section>
 
       <!-- ==================== VIEW: REVIEW ==================== -->
       <section id="view-review" class="view-section" aria-label="Weekly and Monthly Review"></section>
@@ -419,6 +427,10 @@
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
         <span>Vision Board</span>
       </button>
+      <button type="button" class="nav-item" data-view="books" data-close-sheet>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        <span>52 Books</span>
+      </button>
       <button type="button" class="nav-item" data-view="review" data-close-sheet>
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-4"/><path d="M12 16V8"/><path d="M17 16v-6"/></svg>
         <span>Review</span>
@@ -454,6 +466,7 @@
   <script src="./calendar.js" defer></script>
   <script src="./journal.js" defer></script>
   <script src="./vision.js" defer></script>
+  <script src="./books.js" defer></script>
   <script src="./review.js" defer></script>
   <script src="./extras.js" defer></script>
 </body>

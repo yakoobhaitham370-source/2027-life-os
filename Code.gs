@@ -155,6 +155,21 @@ const SCHEMA = {
     numCols: ['pillarIndex', 'x', 'y', 'width', 'height', 'zIndex'],
     jsonCols: [],
   },
+  Books: {
+    key: 'id',
+    headers: [
+      'id', 'weekNum', 'title', 'author', 'status', 'currentPage',
+      'totalPages', 'pillarIndex', 'rating', 'coverUrl', 'takeaways',
+      'finishedDate', 'updatedAt', 'deleted',
+    ],
+    textCols: [
+      'id', 'title', 'author', 'status', 'coverUrl',
+      'takeaways', 'finishedDate', 'updatedAt',
+    ],
+    boolCols: ['deleted'],
+    numCols: ['weekNum', 'currentPage', 'totalPages', 'pillarIndex', 'rating'],
+    jsonCols: [],
+  },
 };
 
 const TABLE_NAMES = Object.keys(SCHEMA);

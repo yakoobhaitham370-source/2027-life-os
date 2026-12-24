@@ -368,11 +368,11 @@
           <div class="journal-search-controls">
             <input id="jSearchInput" type="search" class="input rtl-safe" dir="auto" placeholder="Search wins, notes, tags…" value="${escapeHtml(searchQuery)}" style="min-height:40px;" />
             <div class="field-row" style="gap:8px;">
-              <select id="jMoodFilter" class="select" style="min-height:38px;font-size:12.5px;padding:0 10px;">
+              <select id="jMoodFilter" class="select select-compact" style="min-height:38px;padding:0 10px;">
                 <option value="all"${moodFilter === 'all' ? ' selected' : ''}>All moods</option>
                 ${MOODS.map((m) => `<option value="${m.value}"${String(moodFilter) === String(m.value) ? ' selected' : ''}>${m.emoji} ${m.label} (${m.value})</option>`).join('')}
               </select>
-              <select id="jTagFilter" class="select" style="min-height:38px;font-size:12.5px;padding:0 10px;">
+              <select id="jTagFilter" class="select select-compact" style="min-height:38px;padding:0 10px;">
                 <option value="all"${tagFilter === 'all' ? ' selected' : ''}>All tags</option>
                 ${allTags.map((t) => `<option value="${escapeHtml(t)}" dir="auto" class="rtl-safe"${tagFilter === t ? ' selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
               </select>

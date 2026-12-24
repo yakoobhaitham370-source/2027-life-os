@@ -186,7 +186,7 @@
             <button type="button" class="seg-btn${statusFilter === 'finished' ? ' active' : ''}" data-bk-status="finished">Finished <span class="tabular" style="opacity:0.7;">(${stats.finishedCount})</span></button>
           </div>
           <div class="task-toolbar-right">
-            <select id="bkPillarFilter" class="select" style="min-height:38px;padding:0 12px;width:auto;font-size:14px;">
+            <select id="bkPillarFilter" class="select select-compact" style="min-height:38px;padding:0 12px;width:auto;">
               <option value="all"${pillarFilter === 'all' ? ' selected' : ''}>All pillars</option>
               ${pillars.map((p) => `<option value="${p.pillarIndex}"${String(pillarFilter) === String(p.pillarIndex) ? ' selected' : ''}>${escapeHtml(p.title)}</option>`).join('')}
             </select>

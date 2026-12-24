@@ -4824,3 +4824,17 @@ svg {
   gap: 5px;
 }
 
+/* ============================================================================
+ * MOBILE-SAFE COMPACT SELECT (16px on touch/mobile to prevent auto-zoom)
+ * ============================================================================ */
+
+.select-compact {
+  font-size: 16px;
+}
+
+@media (min-width: 900px) and (pointer: fine) {
+  .select-compact {
+    font-size: 13px;
+  }
+}
+

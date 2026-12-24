@@ -1630,7 +1630,7 @@
             `).join('')}
           </div>
           <div class="task-toolbar-right">
-            <select id="taskPrioritySelect" class="select" style="min-height:36px;padding:0 10px;width:auto;font-size:12.5px;">
+            <select id="taskPrioritySelect" class="select select-compact" style="min-height:36px;padding:0 10px;width:auto;">
               <option value="all"${taskPriorityFilter === 'all' ? ' selected' : ''}>All priorities</option>
               <option value="high"${taskPriorityFilter === 'high' ? ' selected' : ''}>High</option>
               <option value="medium"${taskPriorityFilter === 'medium' ? ' selected' : ''}>Medium</option>
@@ -2211,6 +2211,96 @@
       a.click();
       URL.revokeObjectURL(url);
       toast('Backup JSON downloaded', 'success');
+    });
+
+    document.getElementById('importDataBtn')?.addEventListener('click', () => {
+      document.getElementById('importDataFile')?.click();
+    });
+
+    document.getElementById('importDataFile')?.addEventListener('change', async (e) => {
+      const input = e.target;
+      const file = input.files && input.files[0];
+      if (!file) return;
+
+      try {
+        const text = await file.text();
+        let parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          throw new Error('Invalid JSON file.');
+        }
+
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Backup must be a JSON object.');
+        }
+
+        const validTables = TABLES.filter((t) => Array.isArray(parsed[t]));
+        if (validTables.length === 0) {
+          throw new Error('No valid Life OS tables found in this backup.');
+        }
+
+        let restoredCount = 0;
+
+        validTables.forEach((table) => {
+          const pk = TABLE_PK[table];
+          const map = new Map();
+          (Array.isArray(state[table]) ? state[table] : []).forEach((rec) => {
+            if (rec && rec[pk]) map.set(rec[pk], rec);
+          });
+
+          parsed[table].forEach((inc) => {
+            if (!inc || typeof inc !== 'object' || !inc[pk]) return;
+            const copy = Object.assign({}, inc);
+            const local = map.get(copy[pk]);
+            if (!local) {
+              if (!copy.updatedAt) copy.updatedAt = nowIso();
+              map.set(copy[pk], copy);
+              markDirty(table, copy[pk]);
+              restoredCount++;
+            } else {
+              const incMs = parseMs(copy.updatedAt);
+              const locMs = parseMs(local.updatedAt);
+              if (incMs > locMs) {
+                map.set(copy[pk], copy);
+                markDirty(table, copy[pk]);
+                restoredCount++;
+              } else if (incMs === locMs) {
+                let enriched = false;
+                if (table === 'JournalMeta' && copy.docId && !local.docId) {
+                  local.docId = copy.docId;
+                  enriched = true;
+                }
+                if (table === 'CalendarEvents' && copy.googleEventId && !local.googleEventId) {
+                  local.googleEventId = copy.googleEventId;
+                  enriched = true;
+                }
+                if (enriched) {
+                  markDirty(table, copy[pk]);
+                  restoredCount++;
+                }
+              }
+            }
+          });
+
+          state[table] = Array.from(map.values());
+        });
+
+        persistState();
+        emitChange();
+        scheduleBackgroundSync();
+
+        if (restoredCount === 0) {
+          toast('Backup checked — no newer records to restore', 'default');
+        } else {
+          const suffix = isConfigured() && navigator.onLine ? ' — syncing…' : ' (saved locally)';
+          toast(`Restored ${restoredCount} record${restoredCount === 1 ? '' : 's'} from backup${suffix}`, 'success', 4200);
+        }
+      } catch (err) {
+        toast(`Import failed: ${err.message || 'Invalid backup file.'}`, 'error', 4800);
+      } finally {
+        input.value = '';
+      }
     });
 
     document.getElementById('resetLocalBtn')?.addEventListener('click', () => {

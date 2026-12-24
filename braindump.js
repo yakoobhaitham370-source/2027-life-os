@@ -438,7 +438,7 @@
             <label for="bdTextInput" style="margin:0;">Dump everything on your mind</label>
             ${SpeechRec ? `
               <div style="display:inline-flex;align-items:center;gap:6px;">
-                <select id="bdSpeechLang" class="select" aria-label="Dictation language" style="min-height:34px;padding:0 8px;width:auto;font-size:16px;">
+                <select id="bdSpeechLang" class="select select-compact" aria-label="Dictation language" style="min-height:34px;padding:0 8px;width:auto;">
                   <option value="en-US"${speechLang === 'en-US' ? ' selected' : ''}>EN</option>
                   <option value="ar-IQ"${speechLang === 'ar-IQ' ? ' selected' : ''}>عربي (IQ)</option>
                 </select>

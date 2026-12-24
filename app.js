@@ -2451,6 +2451,18 @@
 
     registerServiceWorker();
 
+    // Periodic auto-sync every 20s while the tab is visible & online
+    setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        isConfigured() &&
+        navigator.onLine &&
+        !syncState.inFlight
+      ) {
+        syncNow({ silent: true });
+      }
+    }, 20000);
+
     // Prompt first-launch setup gently without blocking offline access
     if (!isConfigured()) {
       setTimeout(() => openSettingsModal(), 350);

@@ -35,6 +35,7 @@ const PROP_KEYS = {
   SPREADSHEET_ID: 'SPREADSHEET_ID',
   MEDIA_FOLDER_ID: 'MEDIA_FOLDER_ID',
   JOURNALS_FOLDER_ID: 'JOURNALS_FOLDER_ID',
+  GEMINI_KEY: 'GEMINI_API_KEY',
 };
 
 const NAMES = {
@@ -501,6 +502,9 @@ function doPost(e) {
 
       case 'syncJournalDoc':
         return withLock_(() => jsonResponse_(handleSyncJournalDoc_(payload)));
+
+      case 'brainDump':
+        return withLock_(() => jsonResponse_(handleBrainDump_(payload)));
 
       default:
         return jsonResponse_({ ok: false, error: 'Unknown POST action: ' + action, code: 'BAD_REQUEST' });
@@ -1781,4 +1785,290 @@ function getCalendarTimeZone_() {
   } catch (e) {
     return Session.getScriptTimeZone() || 'UTC';
   }
+}
+
+// ============================================================================
+// 8. AI BRAIN DUMP (GEMINI 2.5 FLASH — ENGLISH & ARABIC/IRAQI DIALECT)
+// ============================================================================
+
+/**
+ * Splits a freeform brain dump into structured Life OS items using Gemini.
+ * Expects `{ text, today?, timezone?, pillars? }`.
+ * Requires `GEMINI_API_KEY` stored in Apps Script Script Properties.
+ */
+function handleBrainDump_(payload) {
+  const text = String((payload && payload.text) || '').trim();
+  if (!text) {
+    return { ok: false, error: 'Brain dump text is required.', code: 'BAD_REQUEST' };
+  }
+  if (text.length > 6000) {
+    return { ok: false, error: 'Brain dump is too long (max 6,000 characters).', code: 'PAYLOAD_TOO_LARGE' };
+  }
+
+  const apiKey = (PropertiesService.getScriptProperties().getProperty(PROP_KEYS.GEMINI_KEY) || '').trim();
+  if (!apiKey) {
+    return {
+      ok: false,
+      error: 'GEMINI_API_KEY is not configured in Apps Script Script Properties.',
+      code: 'CONFIG_ERROR',
+    };
+  }
+
+  const tz = String((payload && payload.timezone) || getCalendarTimeZone_() || 'Asia/Baghdad').trim() || 'Asia/Baghdad';
+  const rawToday = String((payload && payload.today) || '').trim();
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(rawToday)
+    ? rawToday
+    : Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+
+  let weekdayName = '';
+  try {
+    const parsedToday = Utilities.parseDate(today + ' 12:00', tz, 'yyyy-MM-dd HH:mm');
+    weekdayName = Utilities.formatDate(parsedToday, tz, 'EEEE');
+  } catch (e) {
+    weekdayName = '';
+  }
+
+  const rawPillars = Array.isArray(payload && payload.pillars) ? payload.pillars : [];
+  const pillarLines = rawPillars
+    .map((p) => (p && typeof p === 'object' ? `${p.index}: ${String(p.title || '').trim()}` : ''))
+    .filter(Boolean)
+    .join(', ');
+
+  const systemInstruction = [
+    'You are the AI Brain Dump sorter for 2027 Life OS.',
+    'The user writes or dictates freeform notes in English, Arabic, or Iraqi Arabic dialect (or mixed).',
+    'Split the input into atomic, actionable items and classify each item into exactly one type:',
+    '"habit", "task", "event", "book", or "journal".',
+    '',
+    'Classification rules:',
+    '- "habit": Recurring routines or daily/weekly schedules (e.g., "Go to pharmacy at 3pm every day", "اروح للصيدلية يومية الساعة 3").',
+    '  Fields: title, scheduleDays (array of ints 0=Sun..6=Sat, default [0,1,2,3,4,5,6]), habitType ("boolean" or "numeric"), targetValue (number, default 1), unit (string), pillarIndex (int 0..7 or null).',
+    '- "task": One-off to-dos, errands, or reminders with optional date/time (e.g., "Buy 2 chocolate Sunday 9am", "اشتري 2 كاكو الاحد الصبح").',
+    '  Fields: title, dueDate ("YYYY-MM-DD" or ""), startTime ("HH:mm" 24h or ""), endTime ("HH:mm" or ""), priority ("low"|"medium"|"high"), pillarIndex (int 0..7 or null).',
+    '- "event": Fixed appointments, meetings, classes, shifts, or workshops with a date/time.',
+    '  Fields: title, date ("YYYY-MM-DD" or today), startTime ("HH:mm" or ""), endTime ("HH:mm" or ""), notes (string).',
+    '- "book": Books to read, currently reading, or finished.',
+    '  Fields: title, author (string), totalPages (number or 0), status ("to_read"|"reading"|"finished"), pillarIndex (int 0..7 or null).',
+    '- "journal": Feelings, reflections, gratitude, wins, vents, or Minimum Viable Day notes.',
+    '  Fields: title (short summary), content (clean text preserving original language/meaning), field ("wins"|"gratitude"|"reflection"|"notes"), mood (int 1..5 or null), energy (int 1..5 or null), tags (array of short lowercase slugs without #).',
+    '',
+    'Date & language rules:',
+    `- Reference today: ${today}${weekdayName ? ' (' + weekdayName + ')' : ''}, timezone: ${tz}.`,
+    '- Resolve relative dates/days like "today", "tomorrow", "Sunday 9am", "باجر", "الأحد", "عقب باجر" relative to today.',
+    '- Keep item titles natural in the user\'s original language (English stays English, Arabic stays concise Arabic).',
+    pillarLines ? `- Optional Mandala pillars (pillarIndex): ${pillarLines}` : '- Use null for pillarIndex if unsure.',
+    '',
+    'Return ONLY strict JSON matching: { "items": [ ... ] } with no markdown fences and no extra commentary.',
+  ].join('\n');
+
+  const reqBody = {
+    systemInstruction: {
+      parts: [{ text: systemInstruction }],
+    },
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text }],
+      },
+    ],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      temperature: 0.2,
+    },
+  };
+
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='
+    + encodeURIComponent(apiKey);
+
+  const response = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    muteHttpExceptions: true,
+    payload: JSON.stringify(reqBody),
+  });
+
+  const code = response.getResponseCode();
+  const bodyText = response.getContentText() || '';
+
+  if (code < 200 || code >= 300) {
+    let errMsg = `Gemini API error (HTTP ${code})`;
+    try {
+      const parsedErr = JSON.parse(bodyText);
+      if (parsedErr && parsedErr.error && parsedErr.error.message) {
+        errMsg = String(parsedErr.error.message);
+      }
+    } catch (e) {
+      // Keep generic HTTP error
+    }
+    return { ok: false, error: errMsg, code: 'AI_ERROR' };
+  }
+
+  let parsedEnvelope;
+  try {
+    parsedEnvelope = JSON.parse(bodyText);
+  } catch (e) {
+    return { ok: false, error: 'Failed to parse Gemini API response.', code: 'AI_PARSE_ERROR' };
+  }
+
+  const candidateText = parsedEnvelope
+    && parsedEnvelope.candidates
+    && parsedEnvelope.candidates[0]
+    && parsedEnvelope.candidates[0].content
+    && parsedEnvelope.candidates[0].content.parts
+    && parsedEnvelope.candidates[0].content.parts[0]
+    && parsedEnvelope.candidates[0].content.parts[0].text;
+
+  if (!candidateText) {
+    return { ok: false, error: 'Gemini returned an empty response. Try rephrasing.', code: 'AI_EMPTY' };
+  }
+
+  const cleanedJson = String(candidateText)
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  let parsedOutput;
+  try {
+    parsedOutput = JSON.parse(cleanedJson);
+  } catch (e) {
+    return { ok: false, error: 'Gemini returned invalid JSON. Please try again.', code: 'AI_PARSE_ERROR' };
+  }
+
+  const rawItems = Array.isArray(parsedOutput)
+    ? parsedOutput
+    : (parsedOutput && Array.isArray(parsedOutput.items) ? parsedOutput.items : []);
+
+  const items = rawItems
+    .slice(0, 40)
+    .map((item, idx) => sanitizeBrainDumpItem_(item, idx, today))
+    .filter(Boolean);
+
+  return {
+    ok: true,
+    items,
+    serverTime: new Date().toISOString(),
+  };
+}
+
+function sanitizeBrainDumpItem_(raw, idx, fallbackToday) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const allowedTypes = ['habit', 'task', 'event', 'book', 'journal'];
+  const rawType = String(raw.type || '').trim().toLowerCase();
+  const type = allowedTypes.indexOf(rawType) !== -1 ? rawType : 'task';
+
+  const title = String(raw.title || raw.content || '').trim().slice(0, 200);
+  if (!title) return null;
+
+  const cleanDate = (v, fb = '') => {
+    const s = String(v || '').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fb;
+  };
+  const cleanTime = (v) => {
+    const s = String(v || '').trim();
+    return /^\d{2}:\d{2}$/.test(s) ? s : '';
+  };
+  const cleanPillar = (v) => {
+    if (v === '' || v === null || v === undefined) return '';
+    const n = Number(v);
+    return !isNaN(n) && n >= 0 && n <= 7 ? Math.floor(n) : '';
+  };
+  const cleanRating = (v) => {
+    if (v === '' || v === null || v === undefined) return '';
+    const n = Math.round(Number(v));
+    return !isNaN(n) && n >= 1 && n <= 5 ? n : '';
+  };
+
+  const tempId = 'bd_' + idx + '_' + Utilities.getUuid().slice(0, 8);
+
+  if (type === 'habit') {
+    const rawDays = Array.isArray(raw.scheduleDays) ? raw.scheduleDays : [];
+    const days = rawDays
+      .map((d) => Number(d))
+      .filter((d) => !isNaN(d) && d >= 0 && d <= 6)
+      .map((d) => Math.floor(d));
+    const uniqueDays = [];
+    days.forEach((d) => { if (uniqueDays.indexOf(d) === -1) uniqueDays.push(d); });
+
+    const habitType = String(raw.habitType || 'boolean').toLowerCase() === 'numeric' ? 'numeric' : 'boolean';
+    const targetNum = Number(raw.targetValue);
+    const targetValue = habitType === 'numeric' && !isNaN(targetNum) && targetNum > 0 ? targetNum : 1;
+
+    return {
+      tempId,
+      type: 'habit',
+      title,
+      habitType,
+      targetValue,
+      unit: habitType === 'numeric' ? String(raw.unit || '').trim().slice(0, 30) : '',
+      scheduleDays: uniqueDays.length > 0 ? uniqueDays : [0, 1, 2, 3, 4, 5, 6],
+      pillarIndex: cleanPillar(raw.pillarIndex),
+    };
+  }
+
+  if (type === 'event') {
+    return {
+      tempId,
+      type: 'event',
+      title,
+      date: cleanDate(raw.date, fallbackToday),
+      startTime: cleanTime(raw.startTime),
+      endTime: cleanTime(raw.endTime),
+      notes: String(raw.notes || '').trim().slice(0, 500),
+    };
+  }
+
+  if (type === 'book') {
+    const allowedStatuses = ['to_read', 'reading', 'finished'];
+    const rawStatus = String(raw.status || 'to_read').trim().toLowerCase();
+    const status = allowedStatuses.indexOf(rawStatus) !== -1 ? rawStatus : 'to_read';
+    const pages = Number(raw.totalPages);
+    return {
+      tempId,
+      type: 'book',
+      title,
+      author: String(raw.author || '').trim().slice(0, 120),
+      totalPages: !isNaN(pages) && pages > 0 ? Math.round(pages) : 0,
+      status,
+      pillarIndex: cleanPillar(raw.pillarIndex),
+    };
+  }
+
+  if (type === 'journal') {
+    const allowedFields = ['wins', 'gratitude', 'reflection', 'notes'];
+    const rawField = String(raw.field || 'notes').trim().toLowerCase();
+    const field = allowedFields.indexOf(rawField) !== -1 ? rawField : 'notes';
+    const rawTags = Array.isArray(raw.tags) ? raw.tags : [];
+    const tags = rawTags
+      .map((t) => String(t || '').trim().toLowerCase().replace(/^#/, '').replace(/[^a-z0-9\u0600-\u06FF_-]/g, '').slice(0, 32))
+      .filter(Boolean)
+      .slice(0, 8);
+    return {
+      tempId,
+      type: 'journal',
+      title,
+      content: String(raw.content || raw.title || '').trim().slice(0, 2000),
+      field,
+      mood: cleanRating(raw.mood),
+      energy: cleanRating(raw.energy),
+      tags,
+    };
+  }
+
+  // Default: task
+  const allowedPriorities = ['low', 'medium', 'high'];
+  const rawPriority = String(raw.priority || 'medium').trim().toLowerCase();
+  const priority = allowedPriorities.indexOf(rawPriority) !== -1 ? rawPriority : 'medium';
+
+  return {
+    tempId,
+    type: 'task',
+    title,
+    dueDate: cleanDate(raw.dueDate, ''),
+    startTime: cleanTime(raw.startTime),
+    endTime: cleanTime(raw.endTime),
+    priority,
+    pillarIndex: cleanPillar(raw.pillarIndex),
+  };
 }

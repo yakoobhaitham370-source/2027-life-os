@@ -4622,3 +4622,87 @@ svg {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ============================================================================
+ * AI BRAIN DUMP — Flat Swiss Precision
+ * ============================================================================ */
+
+.bd-modal {
+  max-width: 600px;
+}
+
+.bd-textarea {
+  min-height: 150px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.bd-mic-btn {
+  gap: 6px;
+}
+
+.bd-mic-btn.recording {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.bd-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bd-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  transition: opacity var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.bd-item-card.unchecked {
+  opacity: 0.52;
+}
+
+.bd-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bd-item-check {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bd-type-select {
+  width: auto;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 16px;
+  font-weight: 600;
+  margin-right: auto;
+}
+
+.bd-title-input {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 16px;
+  font-weight: 600;
+  background: var(--bg-surface);
+}
+
+.bd-meta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}

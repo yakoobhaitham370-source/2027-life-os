@@ -440,6 +440,13 @@
       icon: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
       run: () => window.LifeOS.discipline?.openQ1PickerModal(),
     });
+    push('Quick Actions', {
+      title: 'AI Brain Dump',
+      meta: 'Gemini',
+      keywords: 'ai gemini brain dump sort dictate voice arabic capture',
+      icon: '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
+      run: () => window.LifeOS.brainDump?.openModal(),
+    });
 
     // Navigation Views
     const views = [

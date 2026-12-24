@@ -298,22 +298,22 @@
             <div class="field-row">
               <div class="field">
                 <label for="jWins">Top Wins</label>
-                <textarea id="jWins" class="textarea" rows="3" placeholder="What went well today? What moved the needle?">${escapeHtml(entry.wins || '')}</textarea>
+                <textarea id="jWins" class="textarea rtl-safe" dir="auto" rows="3" placeholder="What went well today? What moved the needle?">${escapeHtml(entry.wins || '')}</textarea>
               </div>
               <div class="field">
                 <label for="jGratitude">Gratitude</label>
-                <textarea id="jGratitude" class="textarea" rows="3" placeholder="Three things you're grateful for right now…">${escapeHtml(entry.gratitude || '')}</textarea>
+                <textarea id="jGratitude" class="textarea rtl-safe" dir="auto" rows="3" placeholder="Three things you're grateful for right now…">${escapeHtml(entry.gratitude || '')}</textarea>
               </div>
             </div>
 
             <div class="field">
               <label for="jReflection">Reflection &amp; Lessons</label>
-              <textarea id="jReflection" class="textarea" rows="3" placeholder="What challenged you? What will you do differently tomorrow?">${escapeHtml(entry.reflection || '')}</textarea>
+              <textarea id="jReflection" class="textarea rtl-safe" dir="auto" rows="3" placeholder="What challenged you? What will you do differently tomorrow?">${escapeHtml(entry.reflection || '')}</textarea>
             </div>
 
             <div class="field">
               <label for="jNotes">Free Notes</label>
-              <textarea id="jNotes" class="textarea" rows="4" placeholder="Brain dump, ideas, quotes, or memories from the day…">${escapeHtml(entry.notes || '')}</textarea>
+              <textarea id="jNotes" class="textarea rtl-safe" dir="auto" rows="4" placeholder="Brain dump, ideas, quotes, or memories from the day…">${escapeHtml(entry.notes || '')}</textarea>
             </div>
 
             <div class="field">
@@ -321,7 +321,7 @@
               <div class="tag-editor">
                 <div id="jTagsList" class="tag-chips"></div>
                 <div style="display:flex;gap:8px;">
-                  <input id="jTagInput" type="text" class="input" placeholder="Add tag (e.g. deepwork, family) and press Enter" maxlength="40" />
+                  <input id="jTagInput" type="text" class="input rtl-safe" dir="auto" placeholder="Add tag (e.g. deepwork, family) and press Enter" maxlength="40" />
                   <button type="button" id="jAddTagBtn" class="btn btn-secondary">Add</button>
                 </div>
               </div>
@@ -334,7 +334,7 @@
                   <div class="journal-photo-preview">
                     <img src="${escapeHtml(safePhoto)}" alt="Journal photo for ${escapeHtml(activeDate)}" loading="lazy" />
                     <div class="journal-photo-actions">
-                      ${isLocalPhoto ? '<span class="chip" style="background:var(--warning-soft);color:var(--warning);border:none;">Stored locally (offline)</span>' : '<span class="chip" style="background:var(--success-soft);color:var(--success);border:none;">Saved to Drive</span>'}
+                      ${isLocalPhoto ? '<span class="chip rtl-safe" dir="auto" style="background:var(--warning-soft);color:var(--warning);border:none;">Stored locally (offline)</span>' : '<span class="chip rtl-safe" dir="auto" style="background:var(--success-soft);color:var(--success);border:none;">Saved to Drive</span>'}
                       <button type="button" class="btn btn-danger btn-sm" id="jRemovePhotoBtn">Remove Photo</button>
                     </div>
                   </div>
@@ -346,7 +346,7 @@
                   </label>
                 `}
               </div>
-              <span id="jPhotoStatus" class="field-hint"></span>
+              <span id="jPhotoStatus" class="field-hint rtl-safe" dir="auto"></span>
             </div>
 
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:4px;">
@@ -366,7 +366,7 @@
           </div>
 
           <div class="journal-search-controls">
-            <input id="jSearchInput" type="search" class="input" placeholder="Search wins, notes, tags…" value="${escapeHtml(searchQuery)}" style="min-height:40px;" />
+            <input id="jSearchInput" type="search" class="input rtl-safe" dir="auto" placeholder="Search wins, notes, tags…" value="${escapeHtml(searchQuery)}" style="min-height:40px;" />
             <div class="field-row" style="gap:8px;">
               <select id="jMoodFilter" class="select" style="min-height:38px;font-size:12.5px;padding:0 10px;">
                 <option value="all"${moodFilter === 'all' ? ' selected' : ''}>All moods</option>
@@ -374,7 +374,7 @@
               </select>
               <select id="jTagFilter" class="select" style="min-height:38px;font-size:12.5px;padding:0 10px;">
                 <option value="all"${tagFilter === 'all' ? ' selected' : ''}>All tags</option>
-                ${allTags.map((t) => `<option value="${escapeHtml(t)}"${tagFilter === t ? ' selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
+                ${allTags.map((t) => `<option value="${escapeHtml(t)}" dir="auto" class="rtl-safe"${tagFilter === t ? ' selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
               </select>
             </div>
           </div>
@@ -387,17 +387,17 @@
                 const preview = (e.wins || e.reflection || e.gratitude || e.notes || '').trim().slice(0, 110);
                 const tags = safeJsonArray(e.tagsJson).slice(0, 4);
                 return `
-                  <button type="button" class="j-entry-item${e.date === activeDate ? ' active' : ''}" data-open-jdate="${escapeHtml(e.date)}">
-                    <div class="j-entry-top">
-                      <span class="j-entry-date tabular">${escapeHtml(e.date)}</span>
-                      <span class="j-entry-badges">
+                  <button type="button" class="j-entry-item rtl-safe${e.date === activeDate ? ' active' : ''}" dir="auto" data-open-jdate="${escapeHtml(e.date)}">
+                    <div class="j-entry-top" dir="ltr">
+                      <span class="j-entry-date tabular rtl-safe" dir="ltr">${escapeHtml(e.date)}</span>
+                      <span class="j-entry-badges rtl-safe" dir="ltr">
                         ${e.photoDriveUrl ? '<span title="Has photo">📷</span>' : ''}
                         ${moodObj ? `<span title="Mood ${moodObj.value}/5">${moodObj.emoji}</span>` : ''}
                         ${energyObj ? `<span title="Energy ${energyObj.value}/5">${energyObj.emoji}</span>` : ''}
                       </span>
                     </div>
-                    ${preview ? `<div class="j-entry-preview">${escapeHtml(preview)}${preview.length >= 110 ? '…' : ''}</div>` : ''}
-                    ${tags.length > 0 ? `<div class="j-entry-tags">${tags.map((t) => `<span class="chip">#${escapeHtml(String(t).replace(/^#/, ''))}</span>`).join('')}</div>` : ''}
+                    ${preview ? `<div class="j-entry-preview rtl-safe" dir="auto">${escapeHtml(preview)}${preview.length >= 110 ? '…' : ''}</div>` : ''}
+                    ${tags.length > 0 ? `<div class="j-entry-tags">${tags.map((t) => `<span class="chip rtl-safe" dir="auto">#${escapeHtml(String(t).replace(/^#/, ''))}</span>`).join('')}</div>` : ''}
                   </button>
                 `;
               }).join('')
@@ -418,9 +418,9 @@
     const list = container.querySelector('#jTagsList');
     if (!list) return;
     list.innerHTML = draftTags.map((t, idx) => `
-      <span class="chip tag-chip">
-        #${escapeHtml(t)}
-        <button type="button" data-rm-jtag="${idx}" aria-label="Remove tag ${escapeHtml(t)}" style="margin-left:3px;font-weight:700;opacity:0.7;">×</button>
+      <span class="chip tag-chip rtl-safe" dir="auto">
+        <span dir="auto" class="rtl-safe">#${escapeHtml(t)}</span>
+        <button type="button" data-rm-jtag="${idx}" aria-label="Remove tag ${escapeHtml(t)}" style="margin-inline-start:3px;font-weight:700;opacity:0.7;">×</button>
       </span>
     `).join('');
     list.querySelectorAll('[data-rm-jtag]').forEach((btn) => {

@@ -1037,14 +1037,18 @@
     });
     const yr = get2027Progress();
 
-    // Today's tasks (due today or overdue, plus completed today)
+    // Today's tasks (due today, overdue, pinned MIT for today, plus completed today)
     const allTasks = getActive('Tasks');
     const todayTasks = allTasks
       .filter((t) => {
-        if (!t.completed) return t.dueDate === today || (t.dueDate && t.dueDate < today);
+        if (!t.completed) {
+          return t.dueDate === today
+            || (t.dueDate && t.dueDate < today)
+            || Boolean(window.LifeOS.discipline?.isMitPinned(t.id, today));
+        }
         return t.dueDate === today || (t.completedAt && t.completedAt.slice(0, 10) === today);
       })
-      .sort(sortTasks);
+      .sort((a, b) => sortTasks(a, b, today));
 
     const todayTasksDone = todayTasks.filter((t) => t.completed).length;
 
@@ -1100,6 +1104,9 @@
         : `Day ${yr.dayOfYear} of ${yr.totalDays}`;
 
     const currentTheme = getTheme();
+    const dayClosed = Boolean(window.LifeOS.discipline?.isDayClosed(today));
+    const todayMvd = window.LifeOS.discipline?.getMvdForDate?.(today) || null;
+    const isMvdToday = Boolean(todayMvd && todayMvd.enabled);
 
     container.innerHTML = `
       <div class="today-bento">
@@ -1108,9 +1115,14 @@
           <div class="hero-top">
             <div>
               <h1 class="hero-greeting">${escapeHtml(getGreeting())}</h1>
-              <p class="hero-date">${escapeHtml(fullDateLabel)}</p>
+              <p class="hero-date">${escapeHtml(fullDateLabel)}${isMvdToday ? '<span class="mvd-hero-chip">Minimum Viable Day</span>' : ''}</p>
             </div>
             <div class="hero-controls">
+              <button type="button" class="btn btn-secondary btn-sm shutdown-btn${dayClosed ? ' closed' : ''}" id="closeDayBtn" title="${dayClosed ? 'Edit evening shutdown' : 'Run 2-minute evening shutdown'}">
+                ${dayClosed
+                  ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Day Closed'
+                  : 'Close Day'}
+              </button>
               <button type="button" class="sync-pill" data-sync-pill data-status="${escapeHtml(syncState.status)}" id="heroSyncPill">
                 <span class="sync-dot"></span>
                 <span class="sync-text-label">${escapeHtml(syncLabelMap[syncState.status] || 'Sync')}</span>
@@ -1156,6 +1168,8 @@
 
           <div id="todayFocusSlot"></div>
         </div>
+
+        ${window.LifeOS.discipline?.renderQ1StripHtml?.() || ''}
 
         <!-- 2. Today's Tasks -->
         <div class="card bento-tasks">
@@ -1381,6 +1395,13 @@
     });
     container.querySelector('#heroSyncBtn')?.addEventListener('click', () => syncNow());
     container.querySelector('#heroThemeBtn')?.addEventListener('click', toggleTheme);
+    container.querySelector('#closeDayBtn')?.addEventListener('click', () => window.LifeOS.discipline?.openShutdownModal());
+    container.querySelectorAll('[data-q1-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => window.LifeOS.discipline?.openQ1PickerModal());
+    });
+    container.querySelectorAll('[data-q1-open]').forEach((btn) => {
+      btn.addEventListener('click', () => window.LifeOS.mandala?.openMandalaDrawer(btn.dataset.q1Open));
+    });
     container.querySelector('#todayAddTaskModalBtn')?.addEventListener('click', () => openTaskModal(null, { dueDate: today }));
     container.querySelector('#todayAddHabitBtn')?.addEventListener('click', () => openHabitModal());
     container.querySelector('#todaySyncCalBtn')?.addEventListener('click', () => syncNow({ syncCalendar: true }));
@@ -1480,8 +1501,13 @@
   let taskFilter = 'today'; // today | upcoming | overdue | completed | all
   let taskPriorityFilter = 'all';
 
-  function sortTasks(a, b) {
+  function sortTasks(a, b, todayStr = toDateStr()) {
     if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
+    if (!a.completed && !b.completed) {
+      const aMit = Boolean(window.LifeOS.discipline?.isMitPinned(a.id, todayStr));
+      const bMit = Boolean(window.LifeOS.discipline?.isMitPinned(b.id, todayStr));
+      if (aMit !== bMit) return aMit ? -1 : 1;
+    }
     const da = a.dueDate || '9999-99-99';
     const db = b.dueDate || '9999-99-99';
     if (da !== db) return da.localeCompare(db);
@@ -1499,10 +1525,11 @@
     const doneSub = subtasks.filter((s) => s.completed).length;
     const isExpanded = expandedTaskIds.has(t.id);
     const isOverdue = !t.completed && t.dueDate && t.dueDate < today;
+    const isMit = !t.completed && Boolean(window.LifeOS.discipline?.isMitPinned(t.id, today));
     const goal = getMandalaGoalLabel(t.mandalaGoalId);
 
     return `
-      <div class="task-row${t.completed ? ' completed' : ''}" data-task-id="${escapeHtml(t.id)}">
+      <div class="task-row${t.completed ? ' completed' : ''}${isMit ? ' mit-pinned' : ''}" data-task-id="${escapeHtml(t.id)}">
         <div class="task-main">
           <button type="button" class="check-btn${t.completed ? ' checked' : ''}" data-toggle-task="${escapeHtml(t.id)}" aria-label="Toggle task completion">
             ${t.completed ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}
@@ -1520,6 +1547,9 @@
           </div>
           <div class="task-actions">
             ${!t.completed ? `
+              <button type="button" class="icon-btn sm task-mit-btn${isMit ? ' active' : ''}" data-pin-mit="${escapeHtml(t.id)}" aria-label="${isMit ? 'Unpin MIT' : 'Pin as today MIT'}" title="${isMit ? 'Unpin MIT' : 'Pin as today\'s MIT (max 3)'}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="${isMit ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </button>
               <button type="button" class="icon-btn sm task-focus-btn" data-focus-task="${escapeHtml(t.id)}" aria-label="Start focus timer for ${escapeHtml(t.title)}" title="Start 25m focus session">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 4 20 12 6 20 6 4"/></svg>
               </button>` : ''}
@@ -1665,6 +1695,13 @@
   }
 
   function bindTaskRowEvents(container) {
+    container.querySelectorAll('[data-pin-mit]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.LifeOS.discipline?.toggleMitPin(btn.dataset.pinMit, toDateStr());
+      });
+    });
+
     container.querySelectorAll('[data-toggle-task]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1752,17 +1789,21 @@
     const done = Boolean(log && log.completed);
     const pct = isNumeric ? Math.min(100, Math.round((val / target) * 100)) : (done ? 100 : 0);
     const streak = computeHabitStreak(h, today);
+    const isNmt = Boolean(window.LifeOS.discipline?.isNeverMissTwice(h, today));
     const color = safeColor(h.color, '#6366F1');
     const unit = h.unit ? ` ${escapeHtml(h.unit)}` : '';
 
     return `
-      <div class="habit-mini-card${done ? ' completed' : ''}" style="--habit-color:${escapeHtml(color)}">
+      <div class="habit-mini-card${done ? ' completed' : ''}${isNmt ? ' nmt-alert' : ''}" style="--habit-color:${escapeHtml(color)}">
         <div class="habit-card-top">
           <div style="min-width:0;cursor:pointer;" data-edit-habit="${escapeHtml(h.id)}">
             <div class="habit-name">${escapeHtml(h.title)}</div>
             <div class="habit-target tabular">${isNumeric ? `Target: ${target}${unit}` : 'Daily check-in'}</div>
           </div>
-          <span class="streak-badge tabular" title="Current schedule-aware streak">🔥 ${streak}</span>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
+            <span class="streak-badge tabular" title="Current schedule-aware streak">🔥 ${streak}</span>
+            ${isNmt ? `<span class="nmt-badge">Don't miss twice</span>` : ''}
+          </div>
         </div>
 
         ${isNumeric ? `
@@ -1791,6 +1832,7 @@
     const done = Boolean(log && log.completed);
     const pct = isNumeric ? Math.min(100, Math.round((val / target) * 100)) : (done ? 100 : 0);
     const streak = computeHabitStreak(h, today);
+    const isNmt = Boolean(window.LifeOS.discipline?.isNeverMissTwice(h, today));
     const color = safeColor(h.color, '#6366F1');
     const unit = h.unit ? ` ${escapeHtml(h.unit)}` : '';
     const sched = getHabitScheduleDays(h);
@@ -1830,7 +1872,8 @@
               ${!isTodayScheduled ? ' • <span style="color:var(--accent-text);font-weight:600;">Rest day today</span>' : ''}
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:4px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+            ${isNmt ? `<span class="nmt-badge">Don't miss twice</span>` : ''}
             <span class="streak-badge tabular">🔥 ${streak}d</span>
             <button type="button" class="icon-btn sm" data-edit-habit="${escapeHtml(h.id)}" aria-label="Edit habit">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>

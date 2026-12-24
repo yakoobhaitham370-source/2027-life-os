@@ -426,6 +426,20 @@
       icon: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
       run: () => sync.syncNow(),
     });
+    push('Quick Actions', {
+      title: 'Close Day (Evening Shutdown)',
+      meta: 'Discipline',
+      keywords: 'shutdown close day rollover mit mvd evening',
+      icon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+      run: () => window.LifeOS.discipline?.openShutdownModal(),
+    });
+    push('Quick Actions', {
+      title: 'Edit Q1 Non-Negotiables',
+      meta: 'Discipline',
+      keywords: 'q1 sprint goals non-negotiables pin mandala',
+      icon: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+      run: () => window.LifeOS.discipline?.openQ1PickerModal(),
+    });
 
     // Navigation Views
     const views = [

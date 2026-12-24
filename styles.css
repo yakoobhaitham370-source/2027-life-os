@@ -4209,3 +4209,416 @@ svg {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ============================================================================
+ * DISCIPLINE MODE (Q1 Non-Negotiables, Daily MITs, Never Miss Twice, Shutdown)
+ * ============================================================================ */
+
+/* Q1 Non-Negotiables Strip */
+.bento-q1 {
+  grid-column: span 12;
+  padding: 16px 18px;
+}
+
+.q1-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.q1-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.q1-sprint-label {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.q1-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+}
+
+.q1-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.q1-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 7px;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+  min-width: 0;
+}
+
+.q1-card:hover {
+  border-color: var(--q1-color, var(--accent));
+  background: var(--bg-surface);
+}
+
+.q1-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.q1-pillar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.q1-pct {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.q1-card-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.q1-track {
+  height: 5px;
+  margin-top: auto;
+}
+
+.q1-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-surface-subtle);
+}
+
+.q1-empty-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.q1-empty-text {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* Q1 Picker Modal */
+.q1-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.q1-picker-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.q1-fallback-tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+}
+
+.q1-picker-options {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.q1-option-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  text-align: left;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.q1-option-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
+}
+
+.q1-option-btn.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.q1-option-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.q1-option-btn.selected .q1-option-check {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.q1-option-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.q1-option-pct {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* Daily MIT Pin Styling */
+.task-row.mit-pinned {
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+.task-row.mit-pinned:hover {
+  background: var(--bg-surface);
+  border-color: var(--accent);
+}
+
+.task-mit-btn {
+  color: var(--text-subtle);
+}
+
+.task-mit-btn:hover {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.task-mit-btn.active {
+  color: var(--accent-text);
+}
+
+/* Never Miss Twice Habit Alert */
+.nmt-badge {
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.habit-mini-card.nmt-alert::before {
+  background: var(--warning);
+}
+
+/* Close Day / Evening Shutdown */
+.shutdown-btn.closed {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.mvd-hero-chip {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+
+.shutdown-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shutdown-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shutdown-section-head h3 {
+  font-size: 13.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.shutdown-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--text-muted);
+}
+
+.shutdown-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shutdown-task-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  text-align: left;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.shutdown-task-row.clickable:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
+}
+
+.shutdown-task-row.pinned {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.shutdown-task-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sd-star {
+  font-size: 15px;
+  color: var(--text-subtle);
+  flex-shrink: 0;
+}
+
+.sd-star.active {
+  color: var(--accent-text);
+}
+
+.shutdown-mit-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.shutdown-task-row.pinned .shutdown-mit-tag {
+  color: var(--accent-text);
+}
+
+.shutdown-empty-hint {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-subtle);
+}
+
+.mvd-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.mvd-toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+@media (max-width: 759px) {
+  .q1-grid {
+    grid-template-columns: 1fr;
+  }
+}

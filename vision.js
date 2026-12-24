@@ -562,10 +562,8 @@
     modal.querySelector('#deleteVisionBtn').addEventListener('click', () => {
       const id = modal.querySelector('#vbId').value;
       if (!id) return;
-      if (!confirm('Remove this card from your Vision Board?')) return;
-      store.softDeleteRecord('VisionBoard', id);
+      store.softDeleteWithUndo('VisionBoard', id, 'Vision card removed');
       close();
-      ui.toast('Vision card removed');
     });
 
     modal._setSrcMode = setSrcMode;

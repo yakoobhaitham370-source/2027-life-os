@@ -531,10 +531,8 @@
     modal.querySelector('#deleteEventBtn').addEventListener('click', () => {
       const id = modal.querySelector('#evId').value;
       if (!id) return;
-      if (!confirm('Delete this event? Linked Google Calendar events will also be removed on sync.')) return;
-      store.softDeleteRecord('CalendarEvents', id);
+      store.softDeleteWithUndo('CalendarEvents', id, 'Event deleted');
       close();
-      ui.toast('Event deleted');
     });
 
     return modal;

@@ -553,11 +553,17 @@
     container.querySelector('#jDeleteBtn')?.addEventListener('click', () => {
       const existing = getEntryByDate(activeDate);
       if (!existing) return;
-      if (!confirm(`Delete journal entry for ${activeDate}? It will also be removed from the monthly Google Doc.`)) return;
+      const deletedDate = activeDate;
       dirtyDraftDate = null;
-      store.softDeleteRecord('JournalMeta', existing.id);
-      loadDraftFromEntry(activeDate);
-      ui.toast('Journal entry deleted');
+      store.softDeleteWithUndo('JournalMeta', existing.id, `Journal entry for ${deletedDate} deleted`, {
+        onDelete: () => loadDraftFromEntry(activeDate),
+        onRestore: () => {
+          if (activeDate === deletedDate) {
+            loadDraftFromEntry(deletedDate);
+            renderJournalView({ keepDraft: true });
+          }
+        },
+      });
     });
 
     // Manual Doc Sync

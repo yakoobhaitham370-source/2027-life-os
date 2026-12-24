@@ -60,6 +60,7 @@
     calendar: 'Calendar',
     journal: 'Journal',
     vision: 'Vision Board',
+    review: 'Review',
   };
 
   const MOODS = [
@@ -832,7 +833,7 @@
     });
     const moreBtn = document.getElementById('mobileMoreBtn');
     if (moreBtn) {
-      moreBtn.classList.toggle('active', ['calendar', 'journal', 'vision'].includes(viewName));
+      moreBtn.classList.toggle('active', ['calendar', 'journal', 'vision', 'review'].includes(viewName));
     }
 
     const mobileTitle = document.getElementById('mobileHeaderTitle');
@@ -846,43 +847,109 @@
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
-  function toggleTheme() {
-    const current = document.documentElement.getAttribute('data-theme') || 'light';
-    const next = current === 'dark' ? 'light' : 'dark';
+  const THEME_ORDER = ['light', 'dark', 'sepia'];
+  const THEME_META_COLOR = { light: '#FAFAFA', dark: '#09090B', sepia: '#F5EFE6' };
+  const THEME_LABELS = { light: 'Theme: Light', dark: 'Theme: Dark', sepia: 'Theme: Sepia' };
+  const THEME_ICON_PATHS = {
+    light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-14.07 7.07-1.41 1.41m14.14-14.14-1.41 1.41"/>',
+    dark: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    sepia: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h6M8 11h8"/>',
+  };
+
+  function getTheme() {
+    const t = document.documentElement.getAttribute('data-theme');
+    return THEME_ORDER.includes(t) ? t : 'light';
+  }
+
+  function setTheme(theme) {
+    const next = THEME_ORDER.includes(theme) ? theme : 'light';
     document.documentElement.setAttribute('data-theme', next);
     localStorage.setItem(STORAGE_KEYS.THEME, next);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', next === 'dark' ? '#090D16' : '#F3F5F9');
+    if (meta) meta.setAttribute('content', THEME_META_COLOR[next]);
     updateThemeButtons(next);
+    return next;
+  }
+
+  function toggleTheme() {
+    const current = getTheme();
+    const nextIdx = (THEME_ORDER.indexOf(current) + 1) % THEME_ORDER.length;
+    return setTheme(THEME_ORDER[nextIdx]);
   }
 
   function updateThemeButtons(theme) {
-    const isDark = theme === 'dark';
-    const label = isDark ? 'Light Mode' : 'Dark Mode';
+    const safe = THEME_ORDER.includes(theme) ? theme : 'light';
+    const label = THEME_LABELS[safe];
+    const icon = THEME_ICON_PATHS[safe];
     document.querySelectorAll('[data-theme-label]').forEach((el) => { el.textContent = label; });
-    const sunPath = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-14.07 7.07-1.41 1.41m14.14-14.14-1.41 1.41"/>';
-    const moonPath = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
-    document.querySelectorAll('[data-theme-icon]').forEach((svg) => {
-      svg.innerHTML = isDark ? sunPath : moonPath;
-    });
+    document.querySelectorAll('[data-theme-icon]').forEach((svg) => { svg.innerHTML = icon; });
+    const heroBtn = document.getElementById('heroThemeBtn');
+    if (heroBtn) heroBtn.setAttribute('title', `${label} — click to cycle`);
   }
 
   // --------------------------------------------------------------------------
-  // TOASTS
+  // TOASTS (supports optional action button, e.g. 5-second Undo)
   // --------------------------------------------------------------------------
-  function toast(message, variant = 'default', duration = 3400) {
+  function toast(message, variant = 'default', duration = 3400, action = null) {
     const stack = document.getElementById('toastStack');
     if (!stack) return;
     const el = document.createElement('div');
     el.className = `toast ${variant}`;
-    el.textContent = message;
-    stack.appendChild(el);
-    setTimeout(() => {
+
+    const msgSpan = document.createElement('span');
+    msgSpan.className = 'toast-msg';
+    msgSpan.textContent = message;
+    el.appendChild(msgSpan);
+
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      clearTimeout(timer);
       el.style.opacity = '0';
-      el.style.transform = 'translateY(8px)';
-      el.style.transition = 'opacity 0.2s, transform 0.2s';
-      setTimeout(() => el.remove(), 220);
-    }, duration);
+      el.style.transform = 'translateY(6px)';
+      el.style.transition = 'opacity 140ms, transform 140ms';
+      setTimeout(() => el.remove(), 160);
+    };
+
+    if (action && action.label && typeof action.onClick === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = action.label;
+      btn.addEventListener('click', () => {
+        try { action.onClick(); } catch (err) { console.error(err); }
+        dismiss();
+      });
+      el.appendChild(btn);
+    }
+
+    stack.appendChild(el);
+    const timer = setTimeout(dismiss, duration);
+  }
+
+  /**
+   * Soft-deletes a record immediately and shows a 5-second Undo toast that
+   * restores the exact record with a fresh updatedAt timestamp (so LWW syncs cleanly).
+   */
+  function softDeleteWithUndo(table, id, message, hooks = {}) {
+    const pk = TABLE_PK[table];
+    const existing = state[table].find((r) => r[pk] === id);
+    if (!existing) return false;
+    const snapshot = Object.assign({}, existing);
+    softDeleteRecord(table, id);
+    if (typeof hooks.onDelete === 'function') hooks.onDelete(snapshot);
+
+    toast(message || 'Item deleted', 'default', 5000, {
+      label: 'Undo',
+      onClick: () => {
+        // Fresh updatedAt guarantees the restored record beats the delete tombstone in LWW sync
+        upsertRecord(table, Object.assign({}, snapshot, { deleted: false }));
+        if (typeof hooks.onRestore === 'function') hooks.onRestore(snapshot);
+        toast('Restored', 'success', 2200);
+      },
+    });
+    return true;
   }
 
   // --------------------------------------------------------------------------
@@ -1010,7 +1077,7 @@
         ? '2027 Complete'
         : `Day ${yr.dayOfYear} of ${yr.totalDays}`;
 
-    const isDark = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
+    const currentTheme = getTheme();
 
     container.innerHTML = `
       <div class="today-bento">
@@ -1029,8 +1096,8 @@
               <button type="button" class="icon-btn bordered sm" id="heroSyncBtn" title="Sync now" aria-label="Sync now">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-sync-icon><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
               </button>
-              <button type="button" class="icon-btn bordered sm" id="heroThemeBtn" title="Toggle theme" aria-label="Toggle Light/Dark mode">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" data-theme-icon>${isDark ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-14.07 7.07-1.41 1.41m14.14-14.14-1.41 1.41"/>' : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'}</svg>
+              <button type="button" class="icon-btn bordered sm" id="heroThemeBtn" title="${escapeHtml(THEME_LABELS[currentTheme])} — click to cycle" aria-label="Cycle theme: Light, Dark, Sepia">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-theme-icon>${THEME_ICON_PATHS[currentTheme]}</svg>
               </button>
             </div>
           </div>
@@ -1064,6 +1131,8 @@
               <span class="hero-stat-hint">${scheduleItems.length === 1 ? 'block today' : 'blocks today'}</span>
             </div>
           </div>
+
+          <div id="todayFocusSlot"></div>
         </div>
 
         <!-- 2. Today's Tasks -->
@@ -1330,9 +1399,13 @@
             </div>
           </div>
           <div class="task-actions">
+            ${!t.completed ? `
+              <button type="button" class="icon-btn sm task-focus-btn" data-focus-task="${escapeHtml(t.id)}" aria-label="Start focus timer for ${escapeHtml(t.title)}" title="Start 25m focus session">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              </button>` : ''}
             ${subtasks.length > 0 ? `
               <button type="button" class="icon-btn sm" data-expand-task="${escapeHtml(t.id)}" aria-label="Toggle subtasks" title="Toggle subtasks">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${isExpanded ? 180 : 0}deg);transition:transform 0.18s;"><path d="m6 9 6 6 6-6"/></svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${isExpanded ? 180 : 0}deg);transition:transform 0.14s;"><path d="m6 9 6 6 6-6"/></svg>
               </button>` : ''}
             <button type="button" class="icon-btn sm" data-edit-task="${escapeHtml(t.id)}" aria-label="Edit task" title="Edit task">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
@@ -2034,10 +2107,8 @@
     document.getElementById('deleteTaskBtn')?.addEventListener('click', () => {
       const id = document.getElementById('taskId').value;
       if (!id) return;
-      if (!confirm('Delete this task?')) return;
-      softDeleteRecord('Tasks', id);
+      softDeleteWithUndo('Tasks', id, 'Task deleted');
       closeModal('taskModal');
-      toast('Task deleted');
     });
 
     // Habit Form
@@ -2080,10 +2151,8 @@
     document.getElementById('deleteHabitBtn')?.addEventListener('click', () => {
       const id = document.getElementById('habitId').value;
       if (!id) return;
-      if (!confirm('Delete this habit? Historical logs remain archived in Google Sheets.')) return;
-      softDeleteRecord('Habits', id);
+      softDeleteWithUndo('Habits', id, 'Habit deleted');
       closeModal('habitModal');
-      toast('Habit deleted');
     });
 
     // Online / Offline / Focus auto-sync hooks
@@ -2178,8 +2247,14 @@
     'Switch effortlessly between a filterable Masonry Grid and a Freeform drag-and-drop Canvas synced to Google Sheets & Drive in Phase 4.',
     'Coming in Phase 4'
   ));
+  registerViewRenderer('review', () => renderPhaseStub(
+    'view-review',
+    'Weekly & Monthly Review',
+    'Live KPI strip, pillar momentum ranking, mood & energy SVG trend chart, and one-click Google Doc summary arrive in Phase B.',
+    'Coming in Phase B'
+  ));
 
-  // Public namespace so Phases 3 & 4 plug in cleanly
+  // Public namespace so Phases 3, 4 & v2.0 modules plug in cleanly
   window.LifeOS = {
     getState: () => state,
     getConfig: () => config,
@@ -2187,6 +2262,7 @@
     store: {
       upsertRecord,
       softDeleteRecord,
+      softDeleteWithUndo,
       toggleTaskComplete,
       getActive,
       subscribe,
@@ -2216,6 +2292,9 @@
       openModal,
       closeModal,
       toast,
+      getTheme,
+      setTheme,
+      toggleTheme,
     },
     utils: {
       escapeHtml,

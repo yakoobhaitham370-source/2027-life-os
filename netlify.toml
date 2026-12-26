@@ -33,6 +33,13 @@
   status = 404
   force = true
 
+# Do not serve Android companion source files from the public Netlify PWA
+[[redirects]]
+  from = "/android-companion/*"
+  to = "/index.html"
+  status = 404
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

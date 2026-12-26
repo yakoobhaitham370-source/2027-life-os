@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">2027 Life OS</string>
+    <string name="widget_loading">Loading 2027 Life OS…</string>
+    <string name="widget_ai_dump_label">Life OS · AI Dump</string>
+    <string name="widget_ai_dump_desc">1-tap launch into AI Brain Dump (EN / Iraqi Arabic) with mic shortcut</string>
+    <string name="widget_tasks_label">Life OS · MITs &amp; Tasks</string>
+    <string name="widget_tasks_desc">Shows up to 3 pinned MITs with emerald accent and today\'s open tasks</string>
+    <string name="widget_habits_label">Life OS · Habits</string>
+    <string name="widget_habits_desc">Today\'s scheduled habits with 1-tap check-in, streaks, and Don\'t miss twice alerts</string>
+</resources>

@@ -1,0 +1,21 @@
+{
+  "appId": "app.lifeos2027.mobile",
+  "appName": "2027 Life OS",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "url": "https://<your-site>.netlify.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "*.netlify.app",
+      "script.google.com",
+      "script.googleusercontent.com"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#FAFAFA",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

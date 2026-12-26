@@ -50,6 +50,11 @@
       "name": "Habits",
       "short_name": "Habits",
       "url": "./#habits"
+    },
+    {
+      "name": "AI Brain Dump",
+      "short_name": "Brain Dump",
+      "url": "./#braindump"
     }
   ]
 }

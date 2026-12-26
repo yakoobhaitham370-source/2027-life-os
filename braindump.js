@@ -919,7 +919,7 @@
     ui.toast(`Added ${total} item${total === 1 ? '' : 's'} (${parts.join(', ')})`, 'success', 4200);
   }
 
-  function openModal() {
+  function openModal(options = {}) {
     errorMsg = '';
     draftRestored = false;
     // Restore session draft if present and within the 2-hour TTL
@@ -929,13 +929,36 @@
     } else {
       stage = previewItems.length > 0 ? 'preview' : 'input';
     }
+    if (options && options.autoVoice) {
+      stage = 'input';
+    }
     const modal = ensureModal();
     renderModal();
     modal.classList.remove('hidden');
     if (stage === 'input') {
-      setTimeout(() => modal.querySelector('#bdTextInput')?.focus(), 60);
+      if (options && options.autoVoice && SpeechRec && !isRecording) {
+        setTimeout(() => {
+          const ta = modal.querySelector('#bdTextInput');
+          if (!isRecording) toggleSpeech(ta);
+        }, 120);
+      } else {
+        setTimeout(() => modal.querySelector('#bdTextInput')?.focus(), 60);
+      }
     }
   }
 
   window.LifeOS.brainDump = { openModal };
+
+  // Handle cold-boot #braindump (or #braindump?voice=1) deep link from Android widgets
+  const pending = window.LifeOS._pendingBrainDump;
+  const hashRaw = (location.hash || '').replace(/^#/, '');
+  const hashRoute = hashRaw.split('?')[0].trim().toLowerCase();
+  const hashQuery = hashRaw.includes('?') ? hashRaw.slice(hashRaw.indexOf('?')) : '';
+  if (pending || hashRoute === 'braindump') {
+    window.LifeOS._pendingBrainDump = null;
+    const autoVoice = Boolean(
+      (pending && pending.autoVoice) || /[?&](voice|mic)=1\b/i.test(hashQuery)
+    );
+    setTimeout(() => openModal({ autoVoice }), 40);
+  }
 })();

@@ -351,6 +351,7 @@
     listeners.forEach((fn) => {
       try { fn(state); } catch (e) { console.error(e); }
     });
+    if (isBooted) scheduleWidgetSnapshotExport();
   }
 
   function subscribe(fn) {
@@ -654,6 +655,7 @@
       syncState.inFlight = false;
       setSyncStatus('synced');
       emitChange();
+      scheduleWidgetSnapshotExport({ immediate: true, force: true });
 
       if (!options.silent) {
         toast(options.syncCalendar ? 'Workspace & Google Calendar synced' : 'Synced with Google Workspace', 'success');
@@ -873,6 +875,7 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEME_META_COLOR[next]);
     updateThemeButtons(next);
+    if (isBooted) scheduleWidgetSnapshotExport({ immediate: true });
     return next;
   }
 
@@ -1026,6 +1029,7 @@
   function renderToday() {
     const container = document.getElementById('view-today');
     if (!container) return;
+    if (isBooted) scheduleWidgetSnapshotExport();
 
     const today = toDateStr();
     const nowDate = new Date();
@@ -2416,13 +2420,22 @@
     window.addEventListener('offline', () => {
       setSyncStatus('offline');
     });
+    window.addEventListener('hashchange', () => {
+      handleHashRoute(location.hash);
+    });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && isConfigured() && navigator.onLine) {
-        if (Date.now() - syncState.lastFocusPullMs > 45000) {
-          syncState.lastFocusPullMs = Date.now();
-          syncNow({ silent: true });
+      if (document.visibilityState === 'visible') {
+        drainWidgetActions();
+        if (isConfigured() && navigator.onLine) {
+          if (Date.now() - syncState.lastFocusPullMs > 45000) {
+            syncState.lastFocusPullMs = Date.now();
+            syncNow({ silent: true });
+          }
         }
       }
+    });
+    window.addEventListener('focus', () => {
+      drainWidgetActions();
     });
   }
 
@@ -2513,6 +2526,253 @@
     'Coming in Phase B'
   ));
 
+  // --------------------------------------------------------------------------
+  // ANDROID WIDGET SNAPSHOT BRIDGE & DEEP-LINK ROUTING
+  // Strictly excludes SECRET_SYNC_KEY, apiUrl, and private Journal text.
+  // --------------------------------------------------------------------------
+  const WIDGET_SNAPSHOT_KEY = 'lifeos_2027_widget_snapshot';
+  let widgetExportTimer = null;
+  let lastWidgetSignature = '';
+
+  function readLocalJsonFallback(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function buildWidgetSnapshot() {
+    const today = toDateStr();
+    const theme = getTheme();
+    const timezone = (state._meta && state._meta.calendarTimeZone)
+      || (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone)
+      || 'Asia/Baghdad';
+
+    // MIT IDs (from Discipline Mode if loaded, else direct localStorage fallback)
+    const activeTasks = getActive('Tasks');
+    const activeTaskIds = new Set(activeTasks.map((t) => t.id));
+    let rawMitIds = [];
+    if (window.LifeOS.discipline && typeof window.LifeOS.discipline.getMitsForDate === 'function') {
+      rawMitIds = window.LifeOS.discipline.getMitsForDate(today);
+    } else {
+      const mitMap = readLocalJsonFallback('lifeos_2027_mit_pins', {});
+      rawMitIds = Array.isArray(mitMap[today]) ? mitMap[today] : [];
+    }
+    const mitIds = rawMitIds.filter((id) => activeTaskIds.has(id)).slice(0, 3);
+    const mitSet = new Set(mitIds);
+
+    const todayTasks = activeTasks
+      .filter((t) => {
+        if (!t.completed) {
+          return t.dueDate === today
+            || (t.dueDate && t.dueDate < today)
+            || mitSet.has(t.id);
+        }
+        return t.dueDate === today || (t.completedAt && String(t.completedAt).slice(0, 10) === today);
+      })
+      .sort((a, b) => sortTasks(a, b, today));
+
+    const compactTask = (t) => ({
+      id: String(t.id || ''),
+      title: String(t.title || '').trim().slice(0, 140),
+      dueDate: String(t.dueDate || ''),
+      startTime: String(t.startTime || ''),
+      endTime: String(t.endTime || ''),
+      priority: ['low', 'medium', 'high'].includes(t.priority) ? t.priority : 'medium',
+      completed: Boolean(t.completed),
+      isMit: mitSet.has(t.id),
+      overdue: Boolean(!t.completed && t.dueDate && t.dueDate < today),
+    });
+
+    const mits = todayTasks.filter((t) => mitSet.has(t.id)).slice(0, 3).map(compactTask);
+    const tasks = todayTasks.filter((t) => !t.completed && !mitSet.has(t.id)).slice(0, 12).map(compactTask);
+
+    // Today's scheduled habits
+    const scheduledHabits = getActive('Habits').filter((h) => isHabitScheduledOn(h, today));
+    const habits = scheduledHabits.slice(0, 12).map((h) => {
+      const log = getHabitLog(h.id, today);
+      const isNumeric = h.type === 'numeric';
+      const target = isNumeric ? (Number(h.targetValue) || 1) : 1;
+      const value = log ? (Number(log.value) || 0) : 0;
+      const completed = Boolean(log && log.completed);
+      return {
+        id: String(h.id || ''),
+        title: String(h.title || '').trim().slice(0, 120),
+        type: isNumeric ? 'numeric' : 'boolean',
+        value,
+        targetValue: target,
+        unit: isNumeric ? String(h.unit || '').trim().slice(0, 20) : '',
+        completed,
+        streak: computeHabitStreak(h, today),
+        neverMissTwice: Boolean(window.LifeOS.discipline?.isNeverMissTwice(h, today)),
+        color: safeColor(h.color, '#059669'),
+      };
+    });
+
+    // Q1 Non-Negotiables
+    const q1Raw = (window.LifeOS.discipline && typeof window.LifeOS.discipline.getQ1State === 'function')
+      ? window.LifeOS.discipline.getQ1State()
+      : readLocalJsonFallback('lifeos_2027_q1_pins', { label: 'Q1 2027 · Jan–Mar', cellIds: [] });
+    const q1Label = (q1Raw && typeof q1Raw.label === 'string' && q1Raw.label.trim())
+      ? q1Raw.label.trim().slice(0, 60)
+      : 'Q1 2027 · Jan–Mar';
+    const q1CellIds = q1Raw && Array.isArray(q1Raw.cellIds) ? q1Raw.cellIds.slice(0, 3) : [];
+    const mandalaCells = state.Mandala || [];
+    const cellMap = new Map();
+    const pillarMap = new Map();
+    mandalaCells.forEach((c) => {
+      if (c && c.cellId) cellMap.set(c.cellId, c);
+      if (c && c.type === 'pillar') pillarMap.set(Number(c.pillarIndex), c);
+    });
+    const q1Goals = q1CellIds
+      .map((id) => cellMap.get(id))
+      .filter(Boolean)
+      .map((cell) => {
+        const parent = cell.type === 'pillar' ? cell : pillarMap.get(Number(cell.pillarIndex));
+        return {
+          cellId: String(cell.cellId || ''),
+          title: String((cell.title && cell.title.trim()) || (parent && parent.title) || 'Goal').slice(0, 100),
+          pillarTitle: String((parent && parent.title) || 'Mandala').slice(0, 40),
+          color: safeColor(cell.color || (parent && parent.color), '#059669'),
+          progressPct: Math.min(100, Math.max(0, Math.round(Number(cell.progressPct) || 0))),
+        };
+      });
+
+    return {
+      date: today,
+      theme,
+      timezone,
+      mits,
+      tasks,
+      habits,
+      q1: {
+        label: q1Label,
+        goals: q1Goals,
+      },
+      stats: {
+        tasksDone: todayTasks.filter((t) => t.completed).length,
+        tasksTotal: todayTasks.length,
+        habitsDone: scheduledHabits.filter((h) => {
+          const log = getHabitLog(h.id, today);
+          return Boolean(log && log.completed);
+        }).length,
+        habitsTotal: scheduledHabits.length,
+      },
+      updatedAt: nowIso(),
+    };
+  }
+
+  function exportWidgetSnapshot({ force = false } = {}) {
+    try {
+      const snapshot = buildWidgetSnapshot();
+      const sigPayload = Object.assign({}, snapshot, { updatedAt: '' });
+      const sig = JSON.stringify(sigPayload);
+      if (!force && sig === lastWidgetSignature) {
+        return snapshot;
+      }
+      lastWidgetSignature = sig;
+      const json = JSON.stringify(snapshot);
+      try {
+        localStorage.setItem(WIDGET_SNAPSHOT_KEY, json);
+      } catch {
+        // Ignore storage quota errors
+      }
+      if (window.AndroidWidgetBridge && typeof window.AndroidWidgetBridge.saveSnapshot === 'function') {
+        window.AndroidWidgetBridge.saveSnapshot(json);
+      }
+      return snapshot;
+    } catch (err) {
+      console.warn('Widget snapshot export failed:', err);
+      return null;
+    }
+  }
+
+  function scheduleWidgetSnapshotExport({ immediate = false, force = false } = {}) {
+    clearTimeout(widgetExportTimer);
+    if (immediate) {
+      return exportWidgetSnapshot({ force });
+    }
+    widgetExportTimer = setTimeout(() => {
+      exportWidgetSnapshot({ force });
+    }, 150);
+  }
+
+  function drainWidgetActions() {
+    if (!window.AndroidWidgetBridge || typeof window.AndroidWidgetBridge.consumePendingActions !== 'function') {
+      return 0;
+    }
+    let raw = '';
+    try {
+      raw = window.AndroidWidgetBridge.consumePendingActions() || '';
+    } catch (err) {
+      console.warn('Failed to read widget actions:', err);
+      return 0;
+    }
+    if (!raw) return 0;
+
+    let actions = [];
+    try {
+      const parsed = JSON.parse(raw);
+      actions = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return 0;
+    }
+    if (actions.length === 0) return 0;
+
+    let applied = 0;
+    const today = toDateStr();
+    const activeHabits = getActive('Habits');
+
+    actions.forEach((act) => {
+      if (!act || act.action !== 'toggleHabit' || !act.habitId) return;
+      const habit = activeHabits.find((h) => h.id === act.habitId);
+      if (!habit) return;
+      const ds = (typeof act.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(act.date)) ? act.date : today;
+      const log = getHabitLog(habit.id, ds);
+      const isNumeric = habit.type === 'numeric';
+      const target = isNumeric ? (Number(habit.targetValue) || 1) : 1;
+      const currentVal = log ? (Number(log.value) || 0) : 0;
+      const completed = Boolean(log && log.completed);
+      const nextVal = isNumeric
+        ? (completed ? 0 : Math.min(target, currentVal + 1))
+        : (completed ? 0 : 1);
+      setHabitLog(habit, ds, nextVal);
+      applied++;
+    });
+
+    if (applied > 0) {
+      scheduleWidgetSnapshotExport({ immediate: true, force: true });
+      toast(
+        applied === 1 ? 'Synced 1 widget habit check-in' : `Synced ${applied} widget habit check-ins`,
+        'success',
+        2600
+      );
+    }
+    return applied;
+  }
+
+  function handleHashRoute(rawHash) {
+    const cleaned = String(rawHash || '').replace(/^#/, '').trim();
+    const qIdx = cleaned.indexOf('?');
+    const route = (qIdx >= 0 ? cleaned.slice(0, qIdx) : cleaned).trim().toLowerCase();
+    const query = qIdx >= 0 ? cleaned.slice(qIdx) : '';
+
+    if (route === 'braindump') {
+      const autoVoice = /[?&](voice|mic)=1\b/i.test(query);
+      navigateTo('today');
+      if (window.LifeOS.brainDump && typeof window.LifeOS.brainDump.openModal === 'function') {
+        window.LifeOS.brainDump.openModal({ autoVoice });
+      } else {
+        window.LifeOS._pendingBrainDump = { autoVoice };
+      }
+      return;
+    }
+
+    navigateTo(VIEW_TITLES[route] ? route : 'today');
+  }
+
   // Public namespace so Phases 3, 4 & v2.0 modules plug in cleanly
   window.LifeOS = {
     getState: () => state,
@@ -2540,6 +2800,11 @@
       apiPost,
       scheduleBackgroundSync,
       getStatus: () => syncState.status,
+    },
+    widgets: {
+      exportSnapshot: () => exportWidgetSnapshot({ force: true }),
+      getSnapshot: buildWidgetSnapshot,
+      drainPendingActions: drainWidgetActions,
     },
     ui: {
       navigateTo,
@@ -2579,8 +2844,15 @@
     subscribe(() => renderCurrentView());
     refreshInitialSyncStatus();
 
-    const hashView = location.hash.replace('#', '').trim();
-    navigateTo(VIEW_TITLES[hashView] ? hashView : 'today');
+    handleHashRoute(location.hash);
+    drainWidgetActions();
+    scheduleWidgetSnapshotExport({ immediate: true, force: true });
+
+    // Re-export once all deferred modules (mandala.js, discipline.js, braindump.js) finish loading
+    window.addEventListener('load', () => {
+      drainWidgetActions();
+      scheduleWidgetSnapshotExport({ immediate: true, force: true });
+    }, { once: true });
 
     registerServiceWorker();
 

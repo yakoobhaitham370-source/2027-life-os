@@ -278,6 +278,7 @@
         lastSyncedAt: null,
         dirty: {}, // { tableName: [id1, id2, ...] }
         calendarTimeZone: null,
+        energyCheckins: {}, // { [YYYY-MM-DD (Asia/Baghdad)]: { energyPct, focusPct, triage, updatedAt } }
       },
     };
   }
@@ -330,6 +331,9 @@
           lastSyncedAt: parsed._meta.lastSyncedAt || null,
           dirty: parsed._meta.dirty && typeof parsed._meta.dirty === 'object' ? parsed._meta.dirty : {},
           calendarTimeZone: parsed._meta.calendarTimeZone || null,
+          energyCheckins: parsed._meta.energyCheckins && typeof parsed._meta.energyCheckins === 'object'
+            ? parsed._meta.energyCheckins
+            : {},
         };
       }
       return base;
@@ -1026,6 +1030,469 @@
   // --------------------------------------------------------------------------
   const expandedTaskIds = new Set();
 
+  // --------------------------------------------------------------------------
+  // ENERGY & FOCUS TRIAGE + AI TASK SIMPLIFIER (Asia/Baghdad keyed)
+  // --------------------------------------------------------------------------
+  const TRIAGE_TIMEOUT_MS = 45000;
+  const TRIAGE_HEAVY_RE = /\b(write|build|design|report|plan|study|review|finish|prepare|research|audit|project|chapter|exam|refactor|budget|analyze|proposal|slides|deck|document)\b|اكتب|خطة|خطه|دراسة|دراسه|تقرير|مشروع|مراجعة|مراجعه|تجهيز|امتحان|بحث|تحليل|عرض/i;
+  const TRIAGE_LIGHT_RE = /\b(call|text|email|buy|pay|send|check|drink|water|book|order|reply|pick|drop|wash|clean|print|message|dm)\b|اتصل|اشتري|دز|ارسل|ادفع|شيك|رسالة|رساله|كاكو|ماء|مي|اطلب|خذ/i;
+  const TRIAGE_ARABIC_RE = /[\u0600-\u06FF]/;
+
+  const triageRuntime = {
+    isTriaging: false,
+    deferredExpanded: false,
+    dismissedSimIds: new Set(),
+    appliedPrevSubtasks: new Map(), // taskId -> prev subtasksJson string
+    reqSeq: 0,
+  };
+
+  function getTodayBaghdadDate() {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Baghdad',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date());
+      const y = parts.find((p) => p.type === 'year')?.value;
+      const m = parts.find((p) => p.type === 'month')?.value;
+      const d = parts.find((p) => p.type === 'day')?.value;
+      if (y && m && d) return `${y}-${m}-${d}`;
+    } catch {
+      // Fallback to device local date
+    }
+    return toDateStr();
+  }
+
+  function clampPct(v, fallback = 70) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
+
+  function getEnergyCheckin(dateStr = getTodayBaghdadDate()) {
+    const map = state._meta && state._meta.energyCheckins && typeof state._meta.energyCheckins === 'object'
+      ? state._meta.energyCheckins
+      : {};
+    const entry = map[dateStr];
+    if (!entry || typeof entry !== 'object') {
+      return { energyPct: 70, focusPct: 70, triage: null, updatedAt: null };
+    }
+    return {
+      energyPct: clampPct(entry.energyPct, 70),
+      focusPct: clampPct(entry.focusPct, 70),
+      triage: entry.triage && typeof entry.triage === 'object' ? entry.triage : null,
+      updatedAt: entry.updatedAt || null,
+    };
+  }
+
+  function saveEnergyCheckin(dateStr, patch) {
+    if (!state._meta.energyCheckins || typeof state._meta.energyCheckins !== 'object') {
+      state._meta.energyCheckins = {};
+    }
+    const prev = getEnergyCheckin(dateStr);
+    const next = {
+      energyPct: patch.energyPct !== undefined ? clampPct(patch.energyPct, prev.energyPct) : prev.energyPct,
+      focusPct: patch.focusPct !== undefined ? clampPct(patch.focusPct, prev.focusPct) : prev.focusPct,
+      triage: patch.triage !== undefined ? patch.triage : prev.triage,
+      updatedAt: nowIso(),
+    };
+    state._meta.energyCheckins[dateStr] = next;
+
+    // Keep last 30 days so localStorage stays compact
+    const keys = Object.keys(state._meta.energyCheckins).sort();
+    while (keys.length > 30) {
+      const oldest = keys.shift();
+      delete state._meta.energyCheckins[oldest];
+    }
+
+    persistState();
+    return next;
+  }
+
+  function getTriageMode(energyPct, focusPct) {
+    const cap = Math.round(energyPct * 0.55 + focusPct * 0.45);
+    if (cap >= 65) return { key: 'peak', label: 'Peak Mode', cap };
+    if (cap >= 40) return { key: 'steady', label: 'Steady Mode', cap };
+    return { key: 'low', label: 'Low-Energy Mode', cap };
+  }
+
+  function estimateTaskEffort(task) {
+    const title = String(task.title || '').trim();
+    const subCount = safeJsonArray(task.subtasksJson).length;
+    if (TRIAGE_LIGHT_RE.test(title) && title.length <= 42 && subCount === 0) return 'light';
+    if (TRIAGE_HEAVY_RE.test(title) || title.length >= 38 || subCount >= 3 || (task.priority === 'high' && subCount === 0 && title.length >= 18)) {
+      return 'heavy';
+    }
+    if (title.length <= 22 && task.priority !== 'high' && subCount === 0) return 'light';
+    return 'medium';
+  }
+
+  function buildStarterStepsForTask(task) {
+    const title = String(task.title || '').trim();
+    const isAr = TRIAGE_ARABIC_RE.test(title);
+    if (isAr) {
+      return {
+        microTitle: 'بداية سريعة (5 دقائق)',
+        steps: [
+          `افتح كل ما تحتاجه لـ «${title}» واشتغل 5 دقائق فقط`,
+          'اكتب أو أنجز أصغر جزء واضح من المهمة',
+          'راجع النتيجة وحدد الخطوة التالية أو خذ استراحة قصيرة',
+        ],
+      };
+    }
+    return {
+      microTitle: '5-min starter plan',
+      steps: [
+        `Spend 5 minutes setting up and outlining "${title}"`,
+        'Finish the smallest concrete sub-piece with no perfectionism',
+        'Save progress and decide whether to stop or do 10 more minutes',
+      ],
+    };
+  }
+
+  function buildLocalTriage(openTasks, energyPct, focusPct, mitSet, todayStr) {
+    const mode = getTriageMode(energyPct, focusPct);
+    const recommendedIds = [];
+    const deferredIds = [];
+    const simplifications = [];
+
+    const effortRank = { light: 0, medium: 1, heavy: 2 };
+    const prioRank = { high: 0, medium: 1, low: 2 };
+
+    const sorted = openTasks.slice().sort((a, b) => {
+      const aMit = mitSet.has(a.id) ? 0 : 1;
+      const bMit = mitSet.has(b.id) ? 0 : 1;
+      if (aMit !== bMit) return aMit - bMit;
+
+      const aOver = a.dueDate && a.dueDate < todayStr ? 0 : 1;
+      const bOver = b.dueDate && b.dueDate < todayStr ? 0 : 1;
+      if (aOver !== bOver) return aOver - bOver;
+
+      if (mode.key === 'low') {
+        const ea = effortRank[estimateTaskEffort(a)];
+        const eb = effortRank[estimateTaskEffort(b)];
+        if (ea !== eb) return ea - eb;
+      }
+      const pa = prioRank[a.priority] ?? 1;
+      const pb = prioRank[b.priority] ?? 1;
+      if (pa !== pb) return pa - pb;
+      return (a.title || '').localeCompare(b.title || '');
+    });
+
+    sorted.forEach((t) => {
+      const effort = estimateTaskEffort(t);
+      const isMit = mitSet.has(t.id);
+      const isOverdue = Boolean(t.dueDate && t.dueDate < todayStr);
+      const subCount = safeJsonArray(t.subtasksJson).length;
+
+      let defer = false;
+      if (!isMit && !isOverdue) {
+        if (mode.key === 'low' && (effort === 'heavy' || (effort === 'medium' && t.priority === 'low'))) {
+          defer = true;
+        } else if (mode.key === 'steady' && effort === 'heavy' && t.priority === 'low') {
+          defer = true;
+        }
+      }
+
+      if (defer) deferredIds.push(t.id);
+      else recommendedIds.push(t.id);
+
+      const shouldSimplify =
+        (mode.key === 'low' && (effort === 'heavy' || (effort === 'medium' && isMit))) ||
+        (mode.key === 'steady' && effort === 'heavy' && subCount === 0) ||
+        (mode.key === 'peak' && effort === 'heavy' && subCount === 0 && t.priority === 'high');
+
+      if (shouldSimplify && simplifications.length < 4) {
+        const starter = buildStarterStepsForTask(t);
+        simplifications.push({
+          taskId: t.id,
+          microTitle: starter.microTitle,
+          steps: starter.steps,
+        });
+      }
+    });
+
+    return {
+      recommendedIds,
+      deferredIds,
+      simplifications,
+      energyPct,
+      focusPct,
+      source: 'local',
+      updatedAt: nowIso(),
+    };
+  }
+
+  function triageWithTimeout(promise, ms) {
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('AI triage timed out')), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  }
+
+  function partitionTodayTasks(todayTasks, checkin, mitSet, todayStr) {
+    const open = todayTasks.filter((t) => !t.completed);
+    const done = todayTasks.filter((t) => t.completed);
+    const triage = checkin && checkin.triage;
+
+    if (!triage || !Array.isArray(triage.recommendedIds) || !Array.isArray(triage.deferredIds)) {
+      return { hasTriage: false, fitTasks: open, deferredTasks: [], doneTasks: done };
+    }
+
+    const recIndex = new Map();
+    triage.recommendedIds.forEach((id, i) => recIndex.set(id, i));
+    const defSet = new Set(triage.deferredIds);
+
+    const fitTasks = [];
+    const deferredTasks = [];
+
+    open.forEach((t) => {
+      // Never hide pinned MITs in the deferred bucket unless explicitly non-MIT
+      if (defSet.has(t.id) && !mitSet.has(t.id)) {
+        deferredTasks.push(t);
+      } else {
+        fitTasks.push(t);
+      }
+    });
+
+    fitTasks.sort((a, b) => {
+      const aMit = mitSet.has(a.id) ? 0 : 1;
+      const bMit = mitSet.has(b.id) ? 0 : 1;
+      if (aMit !== bMit) return aMit - bMit;
+      const ia = recIndex.has(a.id) ? recIndex.get(a.id) : 9999;
+      const ib = recIndex.has(b.id) ? recIndex.get(b.id) : 9999;
+      if (ia !== ib) return ia - ib;
+      return sortTasks(a, b, todayStr);
+    });
+
+    return { hasTriage: true, fitTasks, deferredTasks, doneTasks: done };
+  }
+
+  function renderEnergyTriageCardHtml(checkin, allTodayTasks, mitSet, todayStr) {
+    const energy = checkin.energyPct;
+    const focus = checkin.focusPct;
+    const mode = getTriageMode(energy, focus);
+    const triage = checkin.triage;
+    const openTasks = allTodayTasks.filter((t) => !t.completed);
+    const taskMap = new Map(openTasks.map((t) => [t.id, t]));
+
+    const visibleSims = triage && Array.isArray(triage.simplifications)
+      ? triage.simplifications.filter((s) => taskMap.has(s.taskId) && !triageRuntime.dismissedSimIds.has(s.taskId))
+      : [];
+
+    const fitCount = triage
+      ? openTasks.filter((t) => mitSet.has(t.id) || !(triage.deferredIds || []).includes(t.id)).length
+      : openTasks.length;
+    const defCount = triage
+      ? openTasks.filter((t) => !mitSet.has(t.id) && (triage.deferredIds || []).includes(t.id)).length
+      : 0;
+
+    return `
+      <div class="card bento-triage" id="energyTriageCard">
+        <div class="card-header" style="margin-bottom:0;">
+          <div class="card-title-group">
+            <div class="card-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <div>
+              <h2 class="card-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                Energy &amp; Focus Triage
+                <span class="triage-mode-chip mode-${escapeHtml(mode.key)}" id="triageModeChip">${escapeHtml(mode.label)}</span>
+              </h2>
+              <p class="card-subtitle">Match today's tasks to how you feel right now — original titles stay untouched</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="triageAiBtn"${triageRuntime.isTriaging ? ' disabled' : ''}>
+            ${triageRuntime.isTriaging ? 'Triaging…' : 'Triage with AI'}
+          </button>
+        </div>
+
+        <div class="triage-sliders-grid">
+          <div class="triage-slider-box">
+            <div class="triage-slider-head">
+              <label for="energySlider" class="triage-slider-label">Energy</label>
+              <span class="triage-slider-val tabular" id="energyValReadout">${energy}%</span>
+            </div>
+            <input type="range" id="energySlider" class="triage-range" min="0" max="100" step="5" value="${energy}" style="--fill:${energy}%" aria-label="Energy percentage" />
+          </div>
+
+          <div class="triage-slider-box">
+            <div class="triage-slider-head">
+              <label for="focusSlider" class="triage-slider-label">Focus</label>
+              <span class="triage-slider-val tabular" id="focusValReadout">${focus}%</span>
+            </div>
+            <input type="range" id="focusSlider" class="triage-range" min="0" max="100" step="5" value="${focus}" style="--fill:${focus}%" aria-label="Focus percentage" />
+          </div>
+        </div>
+
+        ${triage ? `
+          <div class="triage-summary-bar">
+            <span>
+              <span class="tabular" style="font-weight:700;color:var(--text-primary);">${fitCount}</span> fit for now ·
+              <span class="tabular" style="font-weight:700;color:var(--text-primary);">${defCount}</span> deferred ·
+              <span class="chip" style="padding:1px 7px;font-size:10.5px;">${triage.source === 'ai' ? 'Gemini 3.5 Flash-Lite' : 'Local triage fallback'}</span>
+            </span>
+            <button type="button" class="btn btn-ghost btn-sm" id="triageResetBtn">Clear Triage</button>
+          </div>
+        ` : ''}
+
+        ${visibleSims.length > 0 ? `
+          <div class="triage-sim-list">
+            ${visibleSims.map((sim) => {
+              const task = taskMap.get(sim.taskId);
+              const isApplied = triageRuntime.appliedPrevSubtasks.has(sim.taskId);
+              return `
+                <div class="triage-sim-card${isApplied ? ' applied' : ''}" dir="auto">
+                  <div class="triage-sim-top">
+                    <div style="min-width:0;display:flex;flex-direction:column;gap:2px;">
+                      <div class="triage-sim-orig" dir="auto">${escapeHtml(task.title)}</div>
+                      <div class="triage-sim-micro" dir="auto">${escapeHtml(sim.microTitle || '5-min starter plan')}</div>
+                    </div>
+                    <span class="chip" style="background:var(--accent-soft);color:var(--accent-text);border:none;font-size:10px;flex-shrink:0;">${isApplied ? 'Applied' : '5m starter'}</span>
+                  </div>
+                  <ol class="triage-sim-steps">
+                    ${(sim.steps || []).map((step) => `<li dir="auto">${escapeHtml(step)}</li>`).join('')}
+                  </ol>
+                  <div class="triage-sim-actions">
+                    ${isApplied
+                      ? `<button type="button" class="btn btn-secondary btn-sm" data-triage-undo="${escapeHtml(sim.taskId)}">Undo</button>`
+                      : `<button type="button" class="btn btn-primary btn-sm" data-triage-apply="${escapeHtml(sim.taskId)}">Apply Steps</button>`}
+                    <button type="button" class="btn btn-ghost btn-sm" data-triage-dismiss="${escapeHtml(sim.taskId)}">Dismiss</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  async function runEnergyTriage(openTasks, mitSet, todayStr) {
+    const baghdadToday = getTodayBaghdadDate();
+    const checkin = getEnergyCheckin(baghdadToday);
+    const { energyPct, focusPct } = checkin;
+
+    if (openTasks.length === 0) {
+      toast('No open tasks for today to triage.', 'default');
+      return;
+    }
+
+    triageRuntime.dismissedSimIds.clear();
+    const mySeq = ++triageRuntime.reqSeq;
+
+    // Offline or unconfigured -> deterministic local fallback immediately
+    if (!isConfigured() || !navigator.onLine) {
+      const localRes = buildLocalTriage(openTasks, energyPct, focusPct, mitSet, todayStr);
+      saveEnergyCheckin(baghdadToday, { energyPct, focusPct, triage: localRes });
+      renderToday();
+      toast(
+        !navigator.onLine
+          ? 'Offline — applied local energy & focus triage'
+          : 'Connect Apps Script for Gemini triage (using local fallback)',
+        'default',
+        3200
+      );
+      return;
+    }
+
+    triageRuntime.isTriaging = true;
+    renderToday();
+
+    const compactPayload = openTasks.slice(0, 40).map((t) => ({
+      id: t.id,
+      title: t.title,
+      priority: t.priority || 'medium',
+      dueDate: t.dueDate || '',
+      startTime: t.startTime || '',
+      subtasksCount: safeJsonArray(t.subtasksJson).length,
+    }));
+
+    try {
+      const res = await triageWithTimeout(
+        apiPost({
+          action: 'triageTasks',
+          energyPct,
+          focusPct,
+          today: baghdadToday,
+          timezone: 'Asia/Baghdad',
+          tasks: compactPayload,
+        }),
+        TRIAGE_TIMEOUT_MS
+      );
+
+      if (mySeq !== triageRuntime.reqSeq) return;
+
+      const triageData = {
+        recommendedIds: Array.isArray(res.recommendedIds) ? res.recommendedIds : [],
+        deferredIds: Array.isArray(res.deferredIds) ? res.deferredIds : [],
+        simplifications: Array.isArray(res.simplifications) ? res.simplifications : [],
+        energyPct,
+        focusPct,
+        source: 'ai',
+        updatedAt: nowIso(),
+      };
+      saveEnergyCheckin(baghdadToday, { energyPct, focusPct, triage: triageData });
+      toast('Tasks triaged with Gemini 3.5 Flash-Lite', 'success', 2800);
+    } catch (err) {
+      if (mySeq !== triageRuntime.reqSeq) return;
+      const localRes = buildLocalTriage(openTasks, energyPct, focusPct, mitSet, todayStr);
+      saveEnergyCheckin(baghdadToday, { energyPct, focusPct, triage: localRes });
+      toast(`Using local triage (${err.message || 'AI unavailable'})`, 'default', 4000);
+    } finally {
+      if (mySeq === triageRuntime.reqSeq) {
+        triageRuntime.isTriaging = false;
+        renderToday();
+      }
+    }
+  }
+
+  function applySimplifiedSteps(taskId, steps) {
+    const task = state.Tasks.find((t) => t.id === taskId);
+    if (!task || !Array.isArray(steps) || steps.length === 0) return;
+
+    const prevJson = typeof task.subtasksJson === 'string' ? task.subtasksJson : '[]';
+    triageRuntime.appliedPrevSubtasks.set(taskId, prevJson);
+
+    const existing = safeJsonArray(prevJson);
+    const existingSet = new Set(existing.map((s) => String(s && s.title || '').trim().toLowerCase()));
+    const merged = existing.slice();
+    steps.forEach((stepTitle) => {
+      const clean = String(stepTitle || '').trim();
+      if (clean && !existingSet.has(clean.toLowerCase())) {
+        merged.push({ title: clean, completed: false });
+        existingSet.add(clean.toLowerCase());
+      }
+    });
+
+    expandedTaskIds.add(taskId);
+    // Keep original task.title completely untouched — only update subtasksJson (+ updatedAt for LWW sync)
+    upsertRecord('Tasks', {
+      id: taskId,
+      subtasksJson: JSON.stringify(merged),
+    });
+
+    toast('Micro-steps added to task', 'success', 5000, {
+      label: 'Undo',
+      onClick: () => undoAppliedSteps(taskId),
+    });
+  }
+
+  function undoAppliedSteps(taskId) {
+    if (!triageRuntime.appliedPrevSubtasks.has(taskId)) return;
+    const prevJson = triageRuntime.appliedPrevSubtasks.get(taskId);
+    triageRuntime.appliedPrevSubtasks.delete(taskId);
+    upsertRecord('Tasks', {
+      id: taskId,
+      subtasksJson: prevJson,
+    });
+    toast('Restored previous subtasks', 'default', 2400);
+  }
+
   function renderToday() {
     const container = document.getElementById('view-today');
     if (!container) return;
@@ -1111,6 +1578,11 @@
     const dayClosed = Boolean(window.LifeOS.discipline?.isDayClosed(today));
     const todayMvd = window.LifeOS.discipline?.getMvdForDate?.(today) || null;
     const isMvdToday = Boolean(todayMvd && todayMvd.enabled);
+    const baghdadToday = getTodayBaghdadDate();
+    const energyCheckin = getEnergyCheckin(baghdadToday);
+    const mitIdsToday = window.LifeOS.discipline?.getMitsForDate?.(today) || [];
+    const mitSet = new Set(mitIdsToday);
+    const triagePartition = partitionTodayTasks(todayTasks, energyCheckin, mitSet, today);
 
     container.innerHTML = `
       <div class="today-bento">
@@ -1175,6 +1647,8 @@
 
         ${window.LifeOS.discipline?.renderQ1StripHtml?.() || ''}
 
+        ${renderEnergyTriageCardHtml(energyCheckin, todayTasks, mitSet, today)}
+
         <!-- 2. Today's Tasks -->
         <div class="card bento-tasks">
           <div class="card-header">
@@ -1184,20 +1658,43 @@
               </div>
               <div>
                 <h2 class="card-title">Today's Tasks</h2>
-                <p class="card-subtitle">Sorted by time block &amp; priority</p>
+                <p class="card-subtitle">${triagePartition.hasTriage ? 'Triaged for your current energy &amp; focus (MITs first)' : 'Sorted by time block &amp; priority'}</p>
               </div>
             </div>
             <button type="button" class="btn btn-ghost btn-sm" data-goto="tasks">All Tasks →</button>
           </div>
 
           <form id="todayQuickTaskForm" class="quick-add-bar">
-            <input id="todayQuickTaskInput" type="text" class="input" placeholder="Quick-add a task for today…" maxlength="200" autocomplete="off" />
+            <input id="todayQuickTaskInput" type="text" class="input rtl-safe" dir="auto" placeholder="Quick-add a task for today…" maxlength="200" autocomplete="off" />
             <button type="submit" class="btn btn-primary">Add</button>
           </form>
 
           <div class="task-list" id="todayTaskList">
             ${todayTasks.length > 0
-              ? todayTasks.map((t) => renderTaskRowHtml(t, today)).join('')
+              ? (triagePartition.hasTriage
+                ? `
+                  ${triagePartition.fitTasks.length > 0
+                    ? `<div class="triage-section-label"><span>Fit for Now</span><span class="tabular">${triagePartition.fitTasks.length}</span></div>
+                       ${triagePartition.fitTasks.map((t) => renderTaskRowHtml(t, today)).join('')}`
+                    : (triagePartition.deferredTasks.length > 0
+                      ? `<div class="empty-state" style="padding:14px 12px;"><p style="margin:0;">All open tasks are deferred for higher energy — expand below to pick one.</p></div>`
+                      : '')}
+                  ${triagePartition.doneTasks.length > 0
+                    ? triagePartition.doneTasks.map((t) => renderTaskRowHtml(t, today)).join('')
+                    : ''}
+                  ${triagePartition.deferredTasks.length > 0
+                    ? `<div class="triage-deferred-box">
+                        <button type="button" class="triage-deferred-toggle" id="triageDeferredToggleBtn" aria-expanded="${triageRuntime.deferredExpanded ? 'true' : 'false'}">
+                          <span>Deferred for Higher Energy (<span class="tabular">${triagePartition.deferredTasks.length}</span>)</span>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${triageRuntime.deferredExpanded ? 180 : 0}deg);transition:transform 0.14s;"><path d="m6 9 6 6 6-6"/></svg>
+                        </button>
+                        ${triageRuntime.deferredExpanded
+                          ? `<div class="triage-deferred-list">${triagePartition.deferredTasks.map((t) => renderTaskRowHtml(t, today)).join('')}</div>`
+                          : ''}
+                      </div>`
+                    : ''}
+                `
+                : todayTasks.map((t) => renderTaskRowHtml(t, today)).join(''))
               : `<div class="empty-state">
                   <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
                   <h3>Clear slate for today</h3>
@@ -1393,6 +1890,96 @@
   }
 
   function bindTodayEvents(container, today) {
+    // Energy & Focus Triage sliders (live input readout; commit reshapes local queue on change)
+    const energySlider = container.querySelector('#energySlider');
+    const focusSlider = container.querySelector('#focusSlider');
+    const energyOut = container.querySelector('#energyValReadout');
+    const focusOut = container.querySelector('#focusValReadout');
+    const modeChip = container.querySelector('#triageModeChip');
+
+    const getLiveOpenToday = () => {
+      const mitIds = window.LifeOS.discipline?.getMitsForDate?.(today) || [];
+      const mitSet = new Set(mitIds);
+      const open = getActive('Tasks').filter((t) => !t.completed && (
+        t.dueDate === today || (t.dueDate && t.dueDate < today) || mitSet.has(t.id)
+      ));
+      return { open, mitSet };
+    };
+
+    const updateSliderVisuals = () => {
+      const eVal = clampPct(energySlider?.value, 70);
+      const fVal = clampPct(focusSlider?.value, 70);
+      if (energySlider) energySlider.style.setProperty('--fill', `${eVal}%`);
+      if (focusSlider) focusSlider.style.setProperty('--fill', `${fVal}%`);
+      if (energyOut) energyOut.textContent = `${eVal}%`;
+      if (focusOut) focusOut.textContent = `${fVal}%`;
+      if (modeChip) {
+        const m = getTriageMode(eVal, fVal);
+        modeChip.className = `triage-mode-chip mode-${m.key}`;
+        modeChip.textContent = m.label;
+      }
+      saveEnergyCheckin(getTodayBaghdadDate(), { energyPct: eVal, focusPct: fVal });
+      return { eVal, fVal };
+    };
+
+    energySlider?.addEventListener('input', updateSliderVisuals);
+    focusSlider?.addEventListener('input', updateSliderVisuals);
+
+    const onSliderCommit = () => {
+      const { eVal, fVal } = updateSliderVisuals();
+      const baghdadToday = getTodayBaghdadDate();
+      const { open, mitSet } = getLiveOpenToday();
+      if (open.length > 0) {
+        const localRes = buildLocalTriage(open, eVal, fVal, mitSet, today);
+        saveEnergyCheckin(baghdadToday, { energyPct: eVal, focusPct: fVal, triage: localRes });
+        renderToday();
+      }
+    };
+    energySlider?.addEventListener('change', onSliderCommit);
+    focusSlider?.addEventListener('change', onSliderCommit);
+
+    container.querySelector('#triageAiBtn')?.addEventListener('click', () => {
+      const { open, mitSet } = getLiveOpenToday();
+      runEnergyTriage(open, mitSet, today);
+    });
+
+    container.querySelector('#triageResetBtn')?.addEventListener('click', () => {
+      triageRuntime.dismissedSimIds.clear();
+      saveEnergyCheckin(getTodayBaghdadDate(), { triage: null });
+      renderToday();
+    });
+
+    container.querySelector('#triageDeferredToggleBtn')?.addEventListener('click', () => {
+      triageRuntime.deferredExpanded = !triageRuntime.deferredExpanded;
+      renderToday();
+    });
+
+    container.querySelectorAll('[data-triage-apply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const taskId = btn.dataset.triageApply;
+        const triage = getEnergyCheckin(getTodayBaghdadDate()).triage;
+        const sim = triage && Array.isArray(triage.simplifications)
+          ? triage.simplifications.find((s) => s.taskId === taskId)
+          : null;
+        if (sim && Array.isArray(sim.steps)) {
+          applySimplifiedSteps(taskId, sim.steps);
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-triage-undo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        undoAppliedSteps(btn.dataset.triageUndo);
+      });
+    });
+
+    container.querySelectorAll('[data-triage-dismiss]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        triageRuntime.dismissedSimIds.add(btn.dataset.triageDismiss);
+        renderToday();
+      });
+    });
+
     container.querySelector('#heroSyncPill')?.addEventListener('click', () => {
       if (!isConfigured()) openSettingsModal();
       else syncNow();
@@ -1539,14 +2126,14 @@
             ${t.completed ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}
           </button>
           <div class="task-content" data-edit-task="${escapeHtml(t.id)}">
-            <div class="task-title">${escapeHtml(t.title)}</div>
+            <div class="task-title rtl-safe" dir="auto">${escapeHtml(t.title)}</div>
             <div class="task-meta">
               ${t.dueDate ? `<span class="chip${isOverdue ? ' overdue' : ''}">${escapeHtml(formatFriendlyDate(t.dueDate))}</span>` : ''}
               ${t.startTime ? `<span class="chip time">${escapeHtml(formatTime12(t.startTime))}${t.endTime ? '–' + escapeHtml(formatTime12(t.endTime)) : ''}</span>` : ''}
               ${t.priority ? `<span class="chip priority-${escapeHtml(t.priority)}">${escapeHtml(t.priority.charAt(0).toUpperCase() + t.priority.slice(1))}</span>` : ''}
               ${t.recurrence && t.recurrence !== 'none' ? `<span class="chip">↻ ${escapeHtml(t.recurrence)}</span>` : ''}
               ${subtasks.length > 0 ? `<span class="chip tabular">${doneSub}/${subtasks.length} steps</span>` : ''}
-              ${goal ? `<span class="chip"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
+              ${goal ? `<span class="chip rtl-safe" dir="auto"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
             </div>
           </div>
           <div class="task-actions">
@@ -1573,7 +2160,7 @@
                 <span class="subtask-check${st.completed ? ' checked' : ''}">
                   ${st.completed ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>' : ''}
                 </span>
-                <span>${escapeHtml(st.title)}</span>
+                <span class="rtl-safe" dir="auto">${escapeHtml(st.title)}</span>
               </button>
             `).join('')}
           </div>

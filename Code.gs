@@ -506,6 +506,9 @@ function doPost(e) {
       case 'brainDump':
         return withLock_(() => jsonResponse_(handleBrainDump_(payload)));
 
+      case 'triageTasks':
+        return jsonResponse_(handleTriageTasks_(payload));
+
       default:
         return jsonResponse_({ ok: false, error: 'Unknown POST action: ' + action, code: 'BAD_REQUEST' });
     }
@@ -2072,3 +2075,317 @@ function sanitizeBrainDumpItem_(raw, idx, fallbackToday) {
     pillarIndex: cleanPillar(raw.pillarIndex),
   };
 }
+
+// ============================================================================
+// AI ENERGY & FOCUS TRIAGE + TASK SIMPLIFIER (Interactions API, non-locking)
+// ============================================================================
+
+/**
+ * Extracts text content from a Gemini Interactions API response envelope.
+ * Supports the current `steps` schema (`model_output` -> `content[]`) plus
+ * legacy `outputs[]`, SDK `output_text`, and `candidates[]` fallbacks.
+ */
+function extractInteractionText_(envelope) {
+  if (!envelope || typeof envelope !== 'object') return '';
+
+  // Primary: May/June 2026 Interactions API `steps` schema
+  if (Array.isArray(envelope.steps)) {
+    const chunks = [];
+    for (let i = 0; i < envelope.steps.length; i++) {
+      const step = envelope.steps[i];
+      if (!step || step.type !== 'model_output') continue;
+      if (Array.isArray(step.content)) {
+        for (let j = 0; j < step.content.length; j++) {
+          const part = step.content[j];
+          if (part && part.type === 'text' && typeof part.text === 'string' && part.text.trim()) {
+            chunks.push(part.text);
+          } else if (typeof part === 'string' && part.trim()) {
+            chunks.push(part);
+          }
+        }
+      } else if (typeof step.text === 'string' && step.text.trim()) {
+        chunks.push(step.text);
+      }
+    }
+    if (chunks.length > 0) return chunks.join('\n').trim();
+  }
+
+  // Convenience top-level field
+  if (typeof envelope.output_text === 'string' && envelope.output_text.trim()) {
+    return envelope.output_text.trim();
+  }
+
+  // Legacy Interactions API `outputs` fallback
+  if (Array.isArray(envelope.outputs)) {
+    const chunks = [];
+    for (let i = 0; i < envelope.outputs.length; i++) {
+      const out = envelope.outputs[i];
+      if (out && out.type === 'text' && typeof out.text === 'string' && out.text.trim()) {
+        chunks.push(out.text);
+      }
+    }
+    if (chunks.length > 0) return chunks.join('\n').trim();
+  }
+
+  // Legacy generateContent `candidates` fallback
+  const candidateText = envelope.candidates
+    && envelope.candidates[0]
+    && envelope.candidates[0].content
+    && envelope.candidates[0].content.parts
+    && envelope.candidates[0].content.parts[0]
+    && envelope.candidates[0].content.parts[0].text;
+  if (typeof candidateText === 'string' && candidateText.trim()) {
+    return candidateText.trim();
+  }
+
+  return '';
+}
+
+/**
+ * Triages today's open tasks against the user's current Energy (0-100%) and
+ * Focus (0-100%) levels using `gemini-3.5-flash-lite` via `/v1beta/interactions`.
+ * Runs without ScriptLock so concurrent sheet syncs are never blocked.
+ *
+ * Expects: `{ energyPct, focusPct, today, timezone, tasks: [{ id, title, priority, dueDate, startTime, subtasksCount }] }`
+ * Returns: `{ ok: true, recommendedIds, deferredIds, simplifications: [{ taskId, microTitle, steps }], source: 'ai', serverTime }`
+ */
+function handleTriageTasks_(payload) {
+  const clampPct = (v, fb) => {
+    const n = Number(v);
+    if (isNaN(n)) return fb;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  };
+
+  const energyPct = clampPct(payload && payload.energyPct, 70);
+  const focusPct = clampPct(payload && payload.focusPct, 70);
+  const tz = String((payload && payload.timezone) || getCalendarTimeZone_() || 'Asia/Baghdad').trim() || 'Asia/Baghdad';
+  const rawToday = String((payload && payload.today) || '').trim();
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(rawToday)
+    ? rawToday
+    : Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+
+  const rawTasks = Array.isArray(payload && payload.tasks) ? payload.tasks : [];
+  const tasks = rawTasks
+    .slice(0, 40)
+    .map((t) => {
+      if (!t || typeof t !== 'object') return null;
+      const id = String(t.id || '').trim();
+      const title = String(t.title || '').trim().slice(0, 200);
+      if (!id || !title) return null;
+      const pr = String(t.priority || 'medium').trim().toLowerCase();
+      return {
+        id,
+        title,
+        priority: (pr === 'high' || pr === 'low') ? pr : 'medium',
+        dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(t.dueDate || '')) ? String(t.dueDate) : '',
+        startTime: /^\d{2}:\d{2}$/.test(String(t.startTime || '')) ? String(t.startTime) : '',
+        subtasksCount: Math.max(0, Math.min(50, Number(t.subtasksCount) || 0)),
+      };
+    })
+    .filter(Boolean);
+
+  if (tasks.length === 0) {
+    return {
+      ok: true,
+      recommendedIds: [],
+      deferredIds: [],
+      simplifications: [],
+      source: 'ai',
+      serverTime: new Date().toISOString(),
+    };
+  }
+
+  const apiKey = (PropertiesService.getScriptProperties().getProperty(PROP_KEYS.GEMINI_KEY) || '').trim();
+  if (!apiKey) {
+    return {
+      ok: false,
+      error: 'GEMINI_API_KEY is not configured in Apps Script Script Properties.',
+      code: 'CONFIG_ERROR',
+    };
+  }
+
+  const systemInstruction = [
+    'You are a calm, practical task triage & simplification coach inside 2027 Life OS.',
+    'You receive the user\'s current Energy % (0-100) and Focus % (0-100), today\'s date, and their open tasks.',
+    'Tasks may be in English, Arabic, Iraqi Arabic dialect, or mixed.',
+    '',
+    'Rules:',
+    '1. Sort EVERY provided task ID into either "recommendedIds" (fit for current energy & focus) or "deferredIds" (better saved for higher energy/focus). Do not invent or omit IDs.',
+    '2. When Energy or Focus is low (< 45%), keep short, urgent, overdue, or low-friction tasks in "recommendedIds", and defer non-urgent heavy/deep-work tasks to "deferredIds".',
+    '3. Keep "recommendedIds" ordered from best immediate next step to heaviest.',
+    '4. For any heavy, intimidating, or multi-step task (especially when Energy or Focus < 55%, or subtasksCount == 0 on a big task), include an entry in "simplifications":',
+    '   - "taskId": exact input task id',
+    '   - "microTitle": concise encouraging preview label (NEVER modify the real task title in the app)',
+    '   - "steps": 3 to 4 ultra-clear micro-steps, where step 1 is ALWAYS a tiny 5-minute starter action to overcome inertia.',
+    '5. Match the user\'s language per task: English tasks get concise English steps; Arabic/Iraqi tasks get natural, concise Arabic steps.',
+    '6. Return strictly valid JSON matching the requested schema.',
+  ].join('\n');
+
+  const userInput = JSON.stringify({
+    today,
+    timezone: tz,
+    energyPct,
+    focusPct,
+    tasks,
+  });
+
+  const responseSchema = {
+    type: 'object',
+    properties: {
+      recommendedIds: {
+        type: 'array',
+        items: { type: 'string' },
+      },
+      deferredIds: {
+        type: 'array',
+        items: { type: 'string' },
+      },
+      simplifications: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            taskId: { type: 'string' },
+            microTitle: { type: 'string' },
+            steps: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+          },
+          required: ['taskId', 'microTitle', 'steps'],
+        },
+      },
+    },
+    required: ['recommendedIds', 'deferredIds', 'simplifications'],
+  };
+
+  // Gemini 3.5 Flash-Lite via Interactions API (do NOT pass deprecated temperature/top_p/top_k)
+  const reqBody = {
+    model: 'gemini-3.5-flash-lite',
+    system_instruction: systemInstruction,
+    input: userInput,
+    store: false,
+    generation_config: {
+      thinking_level: 'minimal',
+    },
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: responseSchema,
+    },
+  };
+
+  const response = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {
+      'x-goog-api-key': apiKey,
+    },
+    muteHttpExceptions: true,
+    payload: JSON.stringify(reqBody),
+  });
+
+  const code = response.getResponseCode();
+  const bodyText = response.getContentText() || '';
+
+  if (code < 200 || code >= 300) {
+    let errMsg = `Gemini Interactions API error (HTTP ${code})`;
+    try {
+      const parsedErr = JSON.parse(bodyText);
+      if (parsedErr && parsedErr.error && parsedErr.error.message) {
+        errMsg = String(parsedErr.error.message);
+      }
+    } catch (e) {
+      // Keep HTTP error
+    }
+    return { ok: false, error: errMsg, code: 'AI_ERROR' };
+  }
+
+  let envelope;
+  try {
+    envelope = JSON.parse(bodyText);
+  } catch (e) {
+    return { ok: false, error: 'Failed to parse Gemini Interactions response.', code: 'AI_PARSE_ERROR' };
+  }
+
+  const outputText = extractInteractionText_(envelope);
+  if (!outputText) {
+    return { ok: false, error: 'Gemini returned an empty triage response.', code: 'AI_EMPTY' };
+  }
+
+  const cleanedJson = String(outputText)
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  let parsed;
+  try {
+    parsed = JSON.parse(cleanedJson);
+  } catch (e) {
+    return { ok: false, error: 'Gemini returned invalid JSON for task triage.', code: 'AI_PARSE_ERROR' };
+  }
+
+  const clean = sanitizeTriageResult_(parsed, tasks);
+  return {
+    ok: true,
+    recommendedIds: clean.recommendedIds,
+    deferredIds: clean.deferredIds,
+    simplifications: clean.simplifications,
+    source: 'ai',
+    serverTime: new Date().toISOString(),
+  };
+}
+
+function sanitizeTriageResult_(raw, inputTasks) {
+  const validIds = {};
+  inputTasks.forEach((t) => { validIds[t.id] = true; });
+
+  const seen = {};
+  const recommendedIds = [];
+  const deferredIds = [];
+
+  (Array.isArray(raw && raw.recommendedIds) ? raw.recommendedIds : []).forEach((id) => {
+    const clean = String(id || '').trim();
+    if (clean && validIds[clean] && !seen[clean]) {
+      seen[clean] = true;
+      recommendedIds.push(clean);
+    }
+  });
+
+  (Array.isArray(raw && raw.deferredIds) ? raw.deferredIds : []).forEach((id) => {
+    const clean = String(id || '').trim();
+    if (clean && validIds[clean] && !seen[clean]) {
+      seen[clean] = true;
+      deferredIds.push(clean);
+    }
+  });
+
+  // Never drop a task if the model omitted an ID
+  inputTasks.forEach((t) => {
+    if (!seen[t.id]) recommendedIds.push(t.id);
+  });
+
+  const simSeen = {};
+  const simplifications = [];
+  (Array.isArray(raw && raw.simplifications) ? raw.simplifications : []).forEach((s) => {
+    if (!s || typeof s !== 'object') return;
+    const taskId = String(s.taskId || '').trim();
+    if (!taskId || !validIds[taskId] || simSeen[taskId]) return;
+    const microTitle = String(s.microTitle || '').trim().slice(0, 120);
+    const steps = (Array.isArray(s.steps) ? s.steps : [])
+      .map((st) => String(st || '').trim().slice(0, 140))
+      .filter(Boolean)
+      .slice(0, 6);
+    if (steps.length === 0) return;
+    simSeen[taskId] = true;
+    simplifications.push({
+      taskId,
+      microTitle: microTitle || '5-min starter plan',
+      steps,
+    });
+  });
+
+  return { recommendedIds, deferredIds, simplifications };
+}
+

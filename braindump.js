@@ -726,6 +726,16 @@
     renderModal();
 
     const pillars = getPillars().map((p) => ({ index: Number(p.pillarIndex), title: p.title }));
+    const existingHabits = Array.from(new Set(
+      store.getActive('Habits')
+        .map((h) => String((h && h.title) || '').trim().slice(0, 120))
+        .filter(Boolean)
+    )).slice(0, 60);
+    const existingBooks = Array.from(new Set(
+      store.getActive('Books')
+        .map((b) => String((b && b.title) || '').trim().slice(0, 120))
+        .filter(Boolean)
+    )).slice(0, 60);
     const tz = (window.LifeOS.getState()._meta && window.LifeOS.getState()._meta.calendarTimeZone)
       || (Intl.DateTimeFormat().resolvedOptions().timeZone)
       || 'Asia/Baghdad';
@@ -738,6 +748,8 @@
           today: toDateStr(),
           timezone: tz,
           pillars,
+          existingHabits,
+          existingBooks,
         }),
         SORT_TIMEOUT_MS,
         'AI sorting timed out after 45s. Your draft is safe — retry or copy it below.'

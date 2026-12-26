@@ -767,9 +767,18 @@
 
     panel.querySelectorAll('[data-m-toggle-task]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        store.toggleTaskComplete(btn.dataset.mToggleTask);
+        const taskId = btn.dataset.mToggleTask;
+        const prev = (window.LifeOS.getState().Tasks || []).find((t) => t.id === taskId);
+        const wasDone = Boolean(prev && prev.completed);
+        store.toggleTaskComplete(taskId);
         recalculateMandalaRollups();
         renderMandalaDrawer();
+        if (!wasDone) {
+          const fresh = Array.from(panel.querySelectorAll('[data-m-toggle-task]'))
+            .find((el) => el.dataset.mToggleTask === taskId);
+          if (fresh) window.LifeOSCompletionFX?.trigger(fresh, 'task');
+          else window.LifeOSCompletionFX?.play('task');
+        }
       });
     });
 

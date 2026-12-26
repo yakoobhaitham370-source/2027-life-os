@@ -1709,7 +1709,16 @@
     container.querySelectorAll('[data-toggle-task]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        toggleTaskComplete(btn.dataset.toggleTask);
+        const taskId = btn.dataset.toggleTask;
+        const prev = state.Tasks.find((t) => t.id === taskId);
+        const wasDone = Boolean(prev && prev.completed);
+        toggleTaskComplete(taskId);
+        if (!wasDone) {
+          const fresh = Array.from(container.querySelectorAll('[data-toggle-task]'))
+            .find((el) => el.dataset.toggleTask === taskId);
+          if (fresh) window.LifeOSCompletionFX?.trigger(fresh, 'task');
+          else window.LifeOSCompletionFX?.play('task');
+        }
       });
     });
 
@@ -1957,21 +1966,39 @@
   function bindHabitControlEvents(container, today) {
     container.querySelectorAll('[data-habit-toggle]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const habit = state.Habits.find((h) => h.id === btn.dataset.habitToggle);
+        const habitId = btn.dataset.habitToggle;
+        const habit = state.Habits.find((h) => h.id === habitId);
         if (!habit) return;
         const log = getHabitLog(habit.id, today);
-        setHabitLog(habit, today, !(log && log.completed));
+        const wasDone = Boolean(log && log.completed);
+        setHabitLog(habit, today, !wasDone);
+        if (!wasDone) {
+          const fresh = Array.from(container.querySelectorAll('[data-habit-toggle]'))
+            .find((el) => el.dataset.habitToggle === habitId);
+          if (fresh) window.LifeOSCompletionFX?.trigger(fresh, 'habit');
+          else window.LifeOSCompletionFX?.play('habit');
+        }
       });
     });
 
     container.querySelectorAll('[data-habit-inc]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const habit = state.Habits.find((h) => h.id === btn.dataset.habitInc);
+        const habitId = btn.dataset.habitInc;
+        const habit = state.Habits.find((h) => h.id === habitId);
         if (!habit) return;
         const log = getHabitLog(habit.id, today);
+        const wasDone = Boolean(log && log.completed);
         const cur = log ? Number(log.value) || 0 : 0;
-        const step = Number(habit.targetValue) < 3 ? 0.5 : 1;
-        setHabitLog(habit, today, Math.round((cur + step) * 100) / 100);
+        const target = Number(habit.targetValue) || 1;
+        const step = target < 3 ? 0.5 : 1;
+        const nextVal = Math.round((cur + step) * 100) / 100;
+        setHabitLog(habit, today, nextVal);
+        if (!wasDone && nextVal >= target) {
+          const fresh = Array.from(container.querySelectorAll('[data-habit-inc]'))
+            .find((el) => el.dataset.habitInc === habitId);
+          if (fresh) window.LifeOSCompletionFX?.trigger(fresh, 'habit');
+          else window.LifeOSCompletionFX?.play('habit');
+        }
       });
     });
 
@@ -2025,6 +2052,10 @@
   function openSettingsModal() {
     document.getElementById('settingApiUrl').value = config.apiUrl;
     document.getElementById('settingSecretKey').value = config.secretKey;
+    const soundEl = document.getElementById('settingSoundEnabled');
+    if (soundEl) {
+      soundEl.checked = window.LifeOSCompletionFX ? window.LifeOSCompletionFX.isEnabled() : true;
+    }
     document.getElementById('settingsTestStatus').className = 'hidden';
     updateSyncIndicators();
     openModal('settingsModal');
@@ -2200,6 +2231,13 @@
       } else {
         toast('Running in offline-only mode until connected.');
       }
+    });
+
+    document.getElementById('settingSoundEnabled')?.addEventListener('change', (e) => {
+      const enabled = Boolean(e.target.checked);
+      window.LifeOSCompletionFX?.setEnabled(enabled);
+      if (enabled) window.LifeOSCompletionFX?.play('task');
+      toast(enabled ? 'Completion sound enabled' : 'Completion sound muted', 'default', 2000);
     });
 
     document.getElementById('testConnectionBtn')?.addEventListener('click', testConnection);

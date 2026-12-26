@@ -238,6 +238,19 @@
 
         <div class="sidebar-divider" style="margin:4px 0;"></div>
 
+        <label class="settings-toggle-row" for="settingSoundEnabled">
+          <div class="settings-toggle-copy">
+            <span class="settings-toggle-title">Completion Sound</span>
+            <span class="settings-toggle-sub">Play chime when checking off a task or habit</span>
+          </div>
+          <span class="los-switch">
+            <input type="checkbox" id="settingSoundEnabled" checked />
+            <span class="los-switch-track" aria-hidden="true"></span>
+          </span>
+        </label>
+
+        <div class="sidebar-divider" style="margin:4px 0;"></div>
+
         <div class="field">
           <label>Sync &amp; Local Data</label>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--text-muted);margin-bottom:6px;">
@@ -464,6 +477,7 @@
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
   <script src="./app.js" defer></script>
+  <script src="./completion-fx.js" defer></script>
   <script src="./mandala.js" defer></script>
   <script src="./calendar.js" defer></script>
   <script src="./journal.js" defer></script>

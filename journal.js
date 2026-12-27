@@ -243,103 +243,108 @@
       </div>
 
       <div class="journal-layout">
-        <!-- Editor Card -->
-        <div class="card journal-editor-card">
-          <div class="journal-date-bar">
-            <button type="button" class="icon-btn sm bordered" id="jPrevDayBtn" aria-label="Previous day">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
-            </button>
-            <input type="date" id="jDateInput" class="input" value="${escapeHtml(activeDate)}" style="min-height:38px;width:auto;padding:4px 10px;" />
-            <button type="button" class="icon-btn sm bordered" id="jNextDayBtn" aria-label="Next day">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
-            </button>
-            <button type="button" class="btn btn-ghost btn-sm" id="jTodayBtn">Today</button>
-            <span class="journal-date-label">${escapeHtml(dateLabel)}</span>
-          </div>
-
+        <!-- Editor Column: Split Meta Header + Distraction-Free Writing Sheet -->
+        <div class="card journal-editor-card journal-split-editor">
           <form id="journalForm" class="journal-form" autocomplete="off">
-            <div class="field-row">
-              <div class="field">
-                <label>Mood (1–5)</label>
-                <div class="rating-pills" id="jMoodPicker">
-                  ${MOODS.map((m) => `
-                    <button type="button" class="rating-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-j-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)">
-                      ${m.icon}
-                      <span class="tabular">${m.value}</span>
-                    </button>
-                  `).join('')}
-                </div>
+            <!-- Compact Prompt & Meta Header -->
+            <div class="j-meta-header">
+              <div class="journal-date-bar">
+                <button type="button" class="icon-btn sm bordered" id="jPrevDayBtn" aria-label="Previous day">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <input type="date" id="jDateInput" class="input" value="${escapeHtml(activeDate)}" style="min-height:44px;width:auto;padding:4px 10px;" />
+                <button type="button" class="icon-btn sm bordered" id="jNextDayBtn" aria-label="Next day">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" id="jTodayBtn">Today</button>
+                <span class="journal-date-label">${escapeHtml(dateLabel)}</span>
               </div>
-              <div class="field">
-                <label>Energy (1–5)</label>
-                <div class="rating-pills" id="jEnergyPicker">
-                  ${ENERGIES.map((en) => `
-                    <button type="button" class="rating-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-j-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)">
-                      ${en.icon}
-                      <span class="tabular">${en.value}</span>
-                    </button>
-                  `).join('')}
-                </div>
-              </div>
-            </div>
 
-            <div class="field-row">
-              <div class="field">
-                <label for="jWins">Top Wins</label>
-                <textarea id="jWins" class="textarea rtl-safe" dir="auto" rows="3" placeholder="What went well today? What moved the needle?">${escapeHtml(entry.wins || '')}</textarea>
-              </div>
-              <div class="field">
-                <label for="jGratitude">Gratitude</label>
-                <textarea id="jGratitude" class="textarea rtl-safe" dir="auto" rows="3" placeholder="Three things you're grateful for right now…">${escapeHtml(entry.gratitude || '')}</textarea>
-              </div>
-            </div>
-
-            <div class="field">
-              <label for="jReflection">Reflection &amp; Lessons</label>
-              <textarea id="jReflection" class="textarea rtl-safe" dir="auto" rows="3" placeholder="What challenged you? What will you do differently tomorrow?">${escapeHtml(entry.reflection || '')}</textarea>
-            </div>
-
-            <div class="field">
-              <label for="jNotes">Free Notes</label>
-              <textarea id="jNotes" class="textarea rtl-safe" dir="auto" rows="4" placeholder="Brain dump, ideas, quotes, or memories from the day…">${escapeHtml(entry.notes || '')}</textarea>
-            </div>
-
-            <div class="field">
-              <label for="jTagInput">Tags</label>
-              <div class="tag-editor">
-                <div id="jTagsList" class="tag-chips"></div>
-                <div style="display:flex;gap:8px;">
-                  <input id="jTagInput" type="text" class="input rtl-safe" dir="auto" placeholder="Add tag (e.g. deepwork, family) and press Enter" maxlength="40" />
-                  <button type="button" id="jAddTagBtn" class="btn btn-secondary">Add</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="field">
-              <label>Photo of the Day (Optional)</label>
-              <div class="photo-upload-box">
-                ${safePhoto ? `
-                  <div class="journal-photo-preview">
-                    <img src="${escapeHtml(safePhoto)}" alt="Journal photo for ${escapeHtml(activeDate)}" loading="lazy" />
-                    <div class="journal-photo-actions">
-                      ${isLocalPhoto ? '<span class="chip rtl-safe" dir="auto" style="background:var(--warning-soft);color:var(--warning);border:none;">Stored locally (offline)</span>' : '<span class="chip rtl-safe" dir="auto" style="background:var(--success-soft);color:var(--success);border:none;">Saved to Drive</span>'}
-                      <button type="button" class="btn btn-danger btn-sm" id="jRemovePhotoBtn">Remove Photo</button>
-                    </div>
+              <div class="j-meta-grid">
+                <div class="field">
+                  <label>Mood (1–5)</label>
+                  <div class="rating-pills" id="jMoodPicker">
+                    ${MOODS.map((m) => `
+                      <button type="button" class="rating-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-j-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)">
+                        ${m.icon}
+                        <span class="tabular">${m.value}</span>
+                      </button>
+                    `).join('')}
                   </div>
-                ` : `
-                  <label class="upload-dropzone" for="jPhotoFile">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-                    <span>${isUploadingPhoto ? 'Compressing & uploading…' : 'Upload photo (auto-compressed to 1200px JPEG)'}</span>
-                    <input id="jPhotoFile" type="file" accept="image/*" class="sr-only" ${isUploadingPhoto ? 'disabled' : ''} />
-                  </label>
-                `}
+                </div>
+                <div class="field">
+                  <label>Energy (1–5)</label>
+                  <div class="rating-pills" id="jEnergyPicker">
+                    ${ENERGIES.map((en) => `
+                      <button type="button" class="rating-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-j-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)">
+                        ${en.icon}
+                        <span class="tabular">${en.value}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
               </div>
-              <span id="jPhotoStatus" class="field-hint rtl-safe" dir="auto"></span>
+
+              <div class="field">
+                <label for="jTagInput">Tags</label>
+                <div class="tag-editor">
+                  <div id="jTagsList" class="tag-chips"></div>
+                  <div style="display:flex;gap:8px;">
+                    <input id="jTagInput" type="text" class="input rtl-safe bidi-auto" dir="auto" placeholder="Add tag (e.g. deepwork, family) and press Enter" maxlength="40" />
+                    <button type="button" id="jAddTagBtn" class="btn btn-secondary">Add</button>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:4px;">
-              ${entryHasContent(entry) ? `<button type="button" class="btn btn-danger btn-sm" id="jDeleteBtn">Delete Entry</button>` : '<span></span>'}
-              <button type="submit" class="btn btn-primary" id="jSaveBtn" ${isUploadingPhoto ? 'disabled' : ''}>Save Journal Entry</button>
+            <!-- Distraction-Free Writing Column -->
+            <div class="j-writing-col">
+              <div class="j-prompt-block">
+                <label for="jWins" class="j-prompt-label">Top Wins</label>
+                <textarea id="jWins" class="textarea j-writing-area rtl-safe bidi-auto" dir="auto" rows="3" placeholder="What went well today? What moved the needle?">${escapeHtml(entry.wins || '')}</textarea>
+              </div>
+
+              <div class="j-prompt-block">
+                <label for="jGratitude" class="j-prompt-label">Gratitude</label>
+                <textarea id="jGratitude" class="textarea j-writing-area rtl-safe bidi-auto" dir="auto" rows="3" placeholder="Three things you're grateful for right now…">${escapeHtml(entry.gratitude || '')}</textarea>
+              </div>
+
+              <div class="j-prompt-block">
+                <label for="jReflection" class="j-prompt-label">Reflection &amp; Lessons</label>
+                <textarea id="jReflection" class="textarea j-writing-area rtl-safe bidi-auto" dir="auto" rows="3" placeholder="What challenged you? What will you do differently tomorrow?">${escapeHtml(entry.reflection || '')}</textarea>
+              </div>
+
+              <div class="j-prompt-block">
+                <label for="jNotes" class="j-prompt-label">Free Notes</label>
+                <textarea id="jNotes" class="textarea j-writing-area j-writing-main rtl-safe bidi-auto" dir="auto" rows="6" placeholder="Write freely — brain dump, ideas, quotes, or memories from the day…">${escapeHtml(entry.notes || '')}</textarea>
+              </div>
+
+              <div class="field">
+                <label>Photo of the Day (Optional)</label>
+                <div class="photo-upload-box">
+                  ${safePhoto ? `
+                    <div class="journal-photo-preview">
+                      <img src="${escapeHtml(safePhoto)}" alt="Journal photo for ${escapeHtml(activeDate)}" loading="lazy" />
+                      <div class="journal-photo-actions">
+                        ${isLocalPhoto ? '<span class="chip rtl-safe bidi-auto" dir="auto" style="background:var(--warning-soft);color:var(--warning);border:none;">Stored locally (offline)</span>' : '<span class="chip rtl-safe bidi-auto" dir="auto" style="background:var(--success-soft);color:var(--success);border:none;">Saved to Drive</span>'}
+                        <button type="button" class="btn btn-danger btn-sm" id="jRemovePhotoBtn">Remove Photo</button>
+                      </div>
+                    </div>
+                  ` : `
+                    <label class="upload-dropzone" for="jPhotoFile">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                      <span>${isUploadingPhoto ? 'Compressing & uploading…' : 'Upload photo (auto-compressed to 1200px JPEG)'}</span>
+                      <input id="jPhotoFile" type="file" accept="image/*" class="sr-only" ${isUploadingPhoto ? 'disabled' : ''} />
+                    </label>
+                  `}
+                </div>
+                <span id="jPhotoStatus" class="field-hint rtl-safe bidi-auto" dir="auto"></span>
+              </div>
+
+              <div class="j-writing-footer">
+                ${entryHasContent(entry) ? `<button type="button" class="btn btn-danger btn-sm" id="jDeleteBtn">Delete Entry</button>` : '<span></span>'}
+                <button type="submit" class="btn btn-primary" id="jSaveBtn" ${isUploadingPhoto ? 'disabled' : ''}>Save Journal Entry</button>
+              </div>
             </div>
           </form>
         </div>

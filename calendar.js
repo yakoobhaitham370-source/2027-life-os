@@ -328,6 +328,52 @@
       return (a.startTime || '').localeCompare(b.startTime || '');
     });
 
+    const allDayItems = timeline.filter((it) => !it.startTime);
+    const timedItems = timeline.filter((it) => Boolean(it.startTime));
+    const hourBuckets = new Map();
+    let minHour = 6;
+    let maxHour = 22;
+
+    timedItems.forEach((it) => {
+      const m = String(it.startTime).match(/^(\d{1,2}):(\d{2})/);
+      const h = m ? Math.min(23, Math.max(0, parseInt(m[1], 10))) : 9;
+      if (h < minHour) minHour = h;
+      if (h > maxHour) maxHour = h;
+      if (!hourBuckets.has(h)) hourBuckets.set(h, []);
+      hourBuckets.get(h).push(it);
+    });
+
+    const formatHourLabel = (h) => {
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const hr12 = h % 12 === 0 ? 12 : h % 12;
+      return `${hr12}:00 ${suffix}`;
+    };
+
+    const padHour = (h) => `${String(h).padStart(2, '0')}:00`;
+
+    let axisRowsHtml = '';
+    for (let h = minHour; h <= maxHour; h++) {
+      const slotItems = hourBuckets.get(h) || [];
+      axisRowsHtml += `
+        <div class="cal-axis-row${slotItems.length > 0 ? ' has-items' : ''}">
+          <div class="cal-axis-hour tabular">${formatHourLabel(h)}</div>
+          <div class="cal-axis-slot">
+            ${slotItems.length > 0
+              ? slotItems.map((it) => `
+                  <button type="button" class="cal-axis-event ${escapeHtml(it.kind)}" ${it.kind === 'task' ? `data-cal-edit-task="${escapeHtml(it.id)}"` : `data-cal-edit-event="${escapeHtml(it.id)}"`}>
+                    <div class="cal-axis-event-time tabular">${escapeHtml(formatTime12(it.startTime))}${it.endTime ? '–' + escapeHtml(formatTime12(it.endTime)) : ''}</div>
+                    <div class="cal-axis-event-body">
+                      <div class="timeline-title rtl-safe bidi-auto" dir="auto" style="${it.completed ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(it.title)}</div>
+                      <div class="timeline-meta">${escapeHtml(it.meta)}${it.notes ? ' • ' + escapeHtml(it.notes.slice(0, 60)) : ''}</div>
+                    </div>
+                  </button>
+                `).join('')
+              : `<button type="button" class="cal-axis-empty-btn" data-cal-add-slot="${dateStr}" data-cal-slot-time="${padHour(h)}" aria-label="Add event at ${formatHourLabel(h)}">+ Add at ${formatHourLabel(h)}</button>`}
+          </div>
+        </div>
+      `;
+    }
+
     return `
       <div class="agenda-header">
         <div>
@@ -344,23 +390,25 @@
         </div>
       </div>
 
-      ${timeline.length > 0
-        ? `<div class="timeline-list" style="margin-top:14px;">
-            ${timeline.map((it) => `
-              <button type="button" class="timeline-item" style="width:100%;text-align:left;" ${it.kind === 'task' ? `data-cal-edit-task="${escapeHtml(it.id)}"` : `data-cal-edit-event="${escapeHtml(it.id)}"`}>
-                <div class="timeline-time">${it.startTime ? escapeHtml(formatTime12(it.startTime)) : 'All day'}</div>
-                <div class="timeline-bar ${escapeHtml(it.kind)}"></div>
-                <div class="timeline-body">
-                  <div class="timeline-title" style="${it.completed ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(it.title)}</div>
-                  <div class="timeline-meta">${escapeHtml(it.meta)}${it.endTime ? ' • until ' + escapeHtml(formatTime12(it.endTime)) : ''}${it.notes ? ' • ' + escapeHtml(it.notes.slice(0, 60)) : ''}</div>
+      ${allDayItems.length > 0 ? `
+        <div class="cal-allday-band">
+          <div class="cal-axis-hour">All day</div>
+          <div class="cal-allday-items">
+            ${allDayItems.map((it) => `
+              <button type="button" class="cal-axis-event ${escapeHtml(it.kind)}" ${it.kind === 'task' ? `data-cal-edit-task="${escapeHtml(it.id)}"` : `data-cal-edit-event="${escapeHtml(it.id)}"`}>
+                <div class="cal-axis-event-body">
+                  <div class="timeline-title rtl-safe bidi-auto" dir="auto" style="${it.completed ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(it.title)}</div>
+                  <div class="timeline-meta">${escapeHtml(it.meta)}</div>
                 </div>
               </button>
             `).join('')}
-          </div>`
-        : `<div class="empty-state" style="margin-top:14px;">
-            <h3>No timed events on ${escapeHtml(utils.formatFriendlyDate(dateStr))}</h3>
-            <p>Add an event to sync to Google Calendar, or schedule a time-blocked task.</p>
-          </div>`}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="cal-time-axis" role="list" aria-label="Hourly day schedule">
+        ${axisRowsHtml}
+      </div>
 
       ${snap.untimedTasks.length > 0 ? `
         <div style="margin-top:16px;">
@@ -369,7 +417,7 @@
             ${snap.untimedTasks.map((t) => `
               <button type="button" class="task-row" style="width:100%;text-align:left;display:flex;align-items:center;gap:10px;" data-cal-edit-task="${escapeHtml(t.id)}">
                 <span class="cal-dot task"></span>
-                <span style="flex:1;font-weight:600;${t.completed ? 'text-decoration:line-through;opacity:0.6;' : ''}">${escapeHtml(t.title)}</span>
+                <span class="rtl-safe bidi-auto" dir="auto" style="flex:1;font-weight:600;${t.completed ? 'text-decoration:line-through;opacity:0.6;' : ''}">${escapeHtml(t.title)}</span>
                 <span class="chip">${escapeHtml(t.priority || 'medium')}</span>
               </button>
             `).join('')}
@@ -422,6 +470,12 @@
 
     container.querySelectorAll('[data-cal-add-event]').forEach((btn) => {
       btn.addEventListener('click', () => openEventModal(null, { date: btn.dataset.calAddEvent }));
+    });
+    container.querySelectorAll('[data-cal-add-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => openEventModal(null, {
+        date: btn.dataset.calAddSlot,
+        startTime: btn.dataset.calSlotTime || '',
+      }));
     });
     container.querySelectorAll('[data-cal-add-task]').forEach((btn) => {
       btn.addEventListener('click', () => ui.openTaskModal(null, { dueDate: btn.dataset.calAddTask }));
@@ -548,7 +602,7 @@
     modal.querySelector('#evId').value = existing ? existing.id : '';
     modal.querySelector('#evTitle').value = existing ? existing.title : (defaults.title || '');
     modal.querySelector('#evDate').value = existing ? existing.date : (defaults.date || toDateStr());
-    modal.querySelector('#evStartTime').value = existing ? (existing.startTime || '') : '';
+    modal.querySelector('#evStartTime').value = existing ? (existing.startTime || '') : (defaults.startTime || '');
     modal.querySelector('#evEndTime').value = existing ? (existing.endTime || '') : '';
     modal.querySelector('#evNotes').value = existing ? (existing.notes || '') : '';
 

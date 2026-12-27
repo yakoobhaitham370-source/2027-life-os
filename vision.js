@@ -79,32 +79,38 @@
           <h1>Vision Board</h1>
           <p class="view-header-sub">Visual anchors for 2027 across your 8 life pillars</p>
         </div>
-        <div class="view-header-actions">
-          <div class="segmented" role="tablist" aria-label="Vision board mode">
-            <button type="button" class="seg-btn${boardMode === 'masonry' ? ' active' : ''}" data-vb-mode="masonry">Masonry Grid</button>
-            <button type="button" class="seg-btn${boardMode === 'canvas' ? ' active' : ''}" data-vb-mode="canvas">Freeform Canvas</button>
-          </div>
-          ${boardMode === 'canvas' && cards.length > 1 ? `<button type="button" class="btn btn-secondary btn-sm" id="vbAutoArrangeBtn">Auto-Arrange</button>` : ''}
-          <button type="button" class="btn btn-primary btn-sm" id="vbAddCardBtn">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-            Add Vision
-          </button>
-        </div>
       </div>
 
       <!-- Pillar Filter Strip -->
       <div class="vb-filter-strip">
         <button type="button" class="vb-pill-btn${pillarFilter === 'all' ? ' active' : ''}" data-vb-pillar="all">All Pillars</button>
         ${pillars.map((p) => {
-          const color = safeColor(p.color, '#6366F1');
+          const color = safeColor(p.color, '#0f766e');
           const active = String(pillarFilter) === String(p.pillarIndex);
           return `
             <button type="button" class="vb-pill-btn${active ? ' active' : ''}" data-vb-pillar="${p.pillarIndex}" style="--p-color:${escapeHtml(color)}">
               <span class="chip-dot" style="background:${escapeHtml(color)}"></span>
-              ${escapeHtml(p.title)}
+              <span class="rtl-safe bidi-auto" dir="auto">${escapeHtml(p.title)}</span>
             </button>
           `;
         }).join('')}
+      </div>
+
+      <!-- Floating Mode & Action Toolbar -->
+      <div class="vb-floating-bar-wrap">
+        <div class="vb-floating-bar" role="toolbar" aria-label="Vision board controls">
+          <div class="segmented" role="tablist" aria-label="Vision board mode">
+            <button type="button" class="seg-btn${boardMode === 'masonry' ? ' active' : ''}" data-vb-mode="masonry">Masonry Grid</button>
+            <button type="button" class="seg-btn${boardMode === 'canvas' ? ' active' : ''}" data-vb-mode="canvas">Freeform Canvas</button>
+          </div>
+          <div class="vb-floating-actions">
+            ${boardMode === 'canvas' && cards.length > 1 ? `<button type="button" class="btn btn-secondary btn-sm" id="vbAutoArrangeBtn">Auto-Arrange</button>` : ''}
+            <button type="button" class="btn btn-primary btn-sm" id="vbAddCardBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+              Add Vision
+            </button>
+          </div>
+        </div>
       </div>
 
       ${cards.length === 0

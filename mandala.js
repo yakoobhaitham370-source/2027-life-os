@@ -274,11 +274,11 @@
     }
 
     return `
-      <div class="mandala-board-scroll">
-        <div class="mandala-9x9">${blocksHtml}</div>
+      <div class="mandala-board-scroll" role="region" aria-label="Scrollable 9 by 9 Mandala board">
+        <div class="mandala-9x9 mandala-cluster-board">${blocksHtml}</div>
       </div>
       <p class="mandala-legend-note">
-        Click any cell to edit goals, set targets, or link / spawn Tasks &amp; Habits. Progress rolls up automatically from outer goals to pillars to your 2027 center theme.
+        Click any cell to open the slide-over inspector — edit goals, set targets, or link / spawn Tasks &amp; Habits. Progress rolls up automatically to your 2027 center anchor.
       </p>
     `;
   }
@@ -287,11 +287,11 @@
     let cells = '';
     for (let s = 0; s < 9; s++) {
       if (s === 4) {
-        const cColor = safeColor(center.color, '#6366F1');
+        const cColor = safeColor(center.color, '#0f766e');
         cells += `
           <button type="button" class="m-cell m-center" data-open-cell="center" style="--m-color:${escapeHtml(cColor)}">
             <span class="m-center-icon">${iconSvg(center.icon || 'compass', 16)}</span>
-            <span class="m-cell-title">${escapeHtml(center.title || '2027: My Best Year Yet')}</span>
+            <span class="m-cell-title rtl-safe bidi-auto" dir="auto">${escapeHtml(center.title || '2027: My Best Year Yet')}</span>
             <span class="m-cell-pct tabular">${Number(center.progressPct) || 0}%</span>
           </button>
         `;
@@ -303,14 +303,22 @@
         cells += `
           <button type="button" class="m-cell m-pillar" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(color)};--m-tint:${hexToRgba(color, 0.14)}">
             <span class="m-pillar-icon">${iconSvg(p.icon, 14)}</span>
-            <span class="m-cell-title rtl-safe" dir="auto">${escapeHtml(p.title)}</span>
+            <span class="m-cell-title rtl-safe bidi-auto" dir="auto">${escapeHtml(p.title)}</span>
             <span class="m-cell-pct tabular">${Number(p.progressPct) || 0}%</span>
             <span class="m-bar"><span style="width:${Number(p.progressPct) || 0}%"></span></span>
           </button>
         `;
       }
     }
-    return `<div class="m-block m-block-center">${cells}</div>`;
+    return `
+      <div class="m-block m-block-center m-cluster-anchor">
+        <div class="m-cluster-head m-cluster-head-center">
+          <span>2027 Core Anchor</span>
+          <span class="tabular">${Number(center.progressPct) || 0}%</span>
+        </div>
+        <div class="m-cluster-grid">${cells}</div>
+      </div>
+    `;
   }
 
   function renderPillarMacroBlockHtml(pIdx) {
@@ -322,7 +330,7 @@
         cells += `
           <button type="button" class="m-cell m-pillar-mirror" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.18)}">
             <span class="m-pillar-icon">${iconSvg(p.icon, 13)}</span>
-            <span class="m-cell-title rtl-safe" dir="auto">${escapeHtml(p.title)}</span>
+            <span class="m-cell-title rtl-safe bidi-auto" dir="auto">${escapeHtml(p.title)}</span>
             <span class="m-cell-pct tabular">${Number(p.progressPct) || 0}%</span>
           </button>
         `;
@@ -337,7 +345,7 @@
 
         cells += `
           <button type="button" class="m-cell m-goal${hasTitle ? ' filled' : ''}${pct >= 100 ? ' done' : ''}" data-open-cell="${escapeHtml(g.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.08)}">
-            <span class="m-cell-title rtl-safe" dir="auto">${hasTitle ? escapeHtml(g.title) : `<span class="m-empty-plus">+</span>`}</span>
+            <span class="m-cell-title rtl-safe bidi-auto" dir="auto">${hasTitle ? escapeHtml(g.title) : `<span class="m-empty-plus">+</span>`}</span>
             ${(hasTitle || linkTotal > 0 || pct > 0) ? `
               <span class="m-goal-foot">
                 ${linkTotal > 0 ? `<span class="m-link-dot tabular">${linkTotal}</span>` : '<span></span>'}
@@ -349,7 +357,15 @@
         `;
       }
     }
-    return `<div class="m-block" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.05)}">${cells}</div>`;
+    return `
+      <div class="m-block m-cluster" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.09)}">
+        <button type="button" class="m-cluster-head" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.14)}">
+          <span class="m-cluster-head-title rtl-safe bidi-auto" dir="auto"><span class="chip-dot" style="background:${escapeHtml(pColor)}"></span>${escapeHtml(p.title)}</span>
+          <span class="tabular">${Number(p.progressPct) || 0}%</span>
+        </button>
+        <div class="m-cluster-grid">${cells}</div>
+      </div>
+    `;
   }
 
   function renderFocusBoardHtml(center) {
@@ -474,7 +490,7 @@
     backdrop.className = 'drawer-backdrop hidden';
     backdrop.setAttribute('role', 'dialog');
     backdrop.setAttribute('aria-modal', 'true');
-    backdrop.innerHTML = `<aside class="drawer" id="mandalaDrawerPanel"></aside>`;
+    backdrop.innerHTML = `<aside class="drawer m-inspector" id="mandalaDrawerPanel" role="dialog" aria-modal="true" aria-label="Goal Inspector"></aside>`;
     document.body.appendChild(backdrop);
 
     backdrop.addEventListener('click', (e) => {

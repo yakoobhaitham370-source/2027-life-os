@@ -1258,53 +1258,27 @@
       : 0;
 
     return `
-      <div class="card bento-triage" id="energyTriageCard">
-        <div class="card-header" style="margin-bottom:0;">
-          <div class="card-title-group">
-            <div class="card-icon">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            </div>
-            <div>
-              <h2 class="card-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                Energy &amp; Focus Triage
-                <span class="triage-mode-chip mode-${escapeHtml(mode.key)}" id="triageModeChip">${escapeHtml(mode.label)}</span>
-              </h2>
-              <p class="card-subtitle">Sort today's tasks into Fit for Now &amp; Deferred based on your current energy and focus</p>
-            </div>
+      <div class="operate-triage-bar" id="energyTriageCard">
+        <div class="operate-sliders-row">
+          <div class="operate-slider-inline">
+            <label for="energySlider" class="operate-slider-label">Energy</label>
+            <input type="range" id="energySlider" class="triage-range" min="0" max="100" step="5" value="${energy}" style="--fill:${energy}%" aria-label="Energy percentage" />
+            <span class="operate-slider-val tabular" id="energyValReadout">${energy}%</span>
           </div>
+          <div class="operate-slider-inline">
+            <label for="focusSlider" class="operate-slider-label">Focus</label>
+            <input type="range" id="focusSlider" class="triage-range" min="0" max="100" step="5" value="${focus}" style="--fill:${focus}%" aria-label="Focus percentage" />
+            <span class="operate-slider-val tabular" id="focusValReadout">${focus}%</span>
+          </div>
+        </div>
+        <div class="operate-triage-actions">
+          <span class="triage-mode-chip mode-${escapeHtml(mode.key)}" id="triageModeChip">${escapeHtml(mode.label)}</span>
+          ${triage ? `<span class="operate-triage-meta tabular">${fitCount} fit · ${defCount} deferred</span>` : ''}
+          ${triage ? `<button type="button" class="btn btn-ghost btn-sm" id="triageResetBtn">Clear</button>` : ''}
           <button type="button" class="btn btn-primary btn-sm" id="triageAiBtn"${triageRuntime.isTriaging ? ' disabled' : ''}>
             ${triageRuntime.isTriaging ? 'Triaging…' : 'Triage with AI'}
           </button>
         </div>
-
-        <div class="triage-sliders-grid">
-          <div class="triage-slider-box">
-            <div class="triage-slider-head">
-              <label for="energySlider" class="triage-slider-label">Energy</label>
-              <span class="triage-slider-val tabular" id="energyValReadout">${energy}%</span>
-            </div>
-            <input type="range" id="energySlider" class="triage-range" min="0" max="100" step="5" value="${energy}" style="--fill:${energy}%" aria-label="Energy percentage" />
-          </div>
-
-          <div class="triage-slider-box">
-            <div class="triage-slider-head">
-              <label for="focusSlider" class="triage-slider-label">Focus</label>
-              <span class="triage-slider-val tabular" id="focusValReadout">${focus}%</span>
-            </div>
-            <input type="range" id="focusSlider" class="triage-range" min="0" max="100" step="5" value="${focus}" style="--fill:${focus}%" aria-label="Focus percentage" />
-          </div>
-        </div>
-
-        ${triage ? `
-          <div class="triage-summary-bar">
-            <span>
-              <span class="tabular" style="font-weight:700;color:var(--text-primary);">${fitCount}</span> fit for now ·
-              <span class="tabular" style="font-weight:700;color:var(--text-primary);">${defCount}</span> deferred ·
-              <span class="chip" style="padding:1px 7px;font-size:10.5px;">${triage.source === 'ai' ? 'AI Triage' : 'Local triage fallback'}</span>
-            </span>
-            <button type="button" class="btn btn-ghost btn-sm" id="triageResetBtn">Clear Triage</button>
-          </div>
-        ` : ''}
       </div>
     `;
   }
@@ -1478,18 +1452,31 @@
     const triagePartition = partitionTodayTasks(todayTasks, energyCheckin, mitSet, today);
 
     container.innerHTML = `
-      <div class="today-bento">
-        <!-- 1. 2027 Progress & Greeting Hero -->
-        <div class="card bento-hero">
-          <div class="hero-top">
-            <div>
-              <h1 class="hero-greeting">${escapeHtml(getGreeting())}</h1>
-              <p class="hero-date">${escapeHtml(fullDateLabel)}${isMvdToday ? '<span class="mvd-hero-chip">Minimum Viable Day</span>' : ''}</p>
+      <div class="today-operate">
+        <!-- Zone 1: Slim Sticky Operate Top Bar -->
+        <header class="operate-topbar">
+          <div class="operate-top-row">
+            <div class="operate-heading">
+              <div class="operate-title-line">
+                <h1 class="hero-greeting">${escapeHtml(getGreeting())}</h1>
+                ${isMvdToday ? '<span class="mvd-hero-chip">Minimum Viable Day</span>' : ''}
+              </div>
+              <div class="operate-sub-line">
+                <span class="hero-date">${escapeHtml(fullDateLabel)}</span>
+                <span class="operate-dot" aria-hidden="true">·</span>
+                <span class="operate-year-mini tabular">${escapeHtml(progressHeading)} (${yr.pct.toFixed(1)}%)</span>
+                <span class="operate-mini-bar" aria-hidden="true"><span style="width:${yr.pct.toFixed(2)}%"></span></span>
+              </div>
             </div>
-            <div class="hero-controls">
+            <div class="operate-top-controls">
+              <div class="operate-kpi-strip" aria-label="Today summary">
+                <span class="operate-kpi tabular"><strong>${todayTasksDone}/${todayTasks.length}</strong> tasks</span>
+                <span class="operate-kpi tabular"><strong>${habitsDone}/${scheduledHabits.length}</strong> habits</span>
+                <span class="operate-kpi tabular"><strong>${scheduleItems.length}</strong> blocks</span>
+              </div>
               <button type="button" class="btn btn-secondary btn-sm shutdown-btn${dayClosed ? ' closed' : ''}" id="closeDayBtn" title="${dayClosed ? 'Edit evening shutdown' : 'Run 2-minute evening shutdown'}">
                 ${dayClosed
-                  ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Day Closed'
+                  ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Closed'
                   : 'Close Day'}
               </button>
               <button type="button" class="sync-pill" data-sync-pill data-status="${escapeHtml(syncState.status)}" id="heroSyncPill">
@@ -1505,208 +1492,148 @@
             </div>
           </div>
 
-          <div class="hero-metrics">
-            <div class="hero-progress-card">
-              <div class="hero-progress-row">
-                <span class="hero-progress-label">2027 Progress • ${escapeHtml(progressHeading)}</span>
-                <span class="hero-progress-pct tabular">${yr.pct.toFixed(1)}%</span>
-              </div>
-              <div class="progress-track">
-                <div class="progress-fill" style="width:${yr.pct.toFixed(2)}%"></div>
-              </div>
-            </div>
-
-            <div class="hero-stat">
-              <span class="hero-stat-label">Tasks Today</span>
-              <span class="hero-stat-value tabular">${todayTasksDone}/${todayTasks.length}</span>
-              <span class="hero-stat-hint">${todayTasks.length - todayTasksDone === 0 && todayTasks.length > 0 ? 'All done!' : `${todayTasks.length - todayTasksDone} remaining`}</span>
-            </div>
-
-            <div class="hero-stat">
-              <span class="hero-stat-label">Habits</span>
-              <span class="hero-stat-value tabular">${habitsDone}/${scheduledHabits.length}</span>
-              <span class="hero-stat-hint">${restCount > 0 ? `${restCount} rest day` : 'Scheduled today'}</span>
-            </div>
-
-            <div class="hero-stat">
-              <span class="hero-stat-label">Schedule</span>
-              <span class="hero-stat-value tabular">${scheduleItems.length}</span>
-              <span class="hero-stat-hint">${scheduleItems.length === 1 ? 'block today' : 'blocks today'}</span>
-            </div>
-          </div>
-
+          ${renderEnergyTriageCardHtml(energyCheckin, todayTasks, mitSet)}
           <div id="todayFocusSlot"></div>
-        </div>
+        </header>
 
-        ${window.LifeOS.discipline?.renderQ1StripHtml?.() || ''}
-
-        ${renderEnergyTriageCardHtml(energyCheckin, todayTasks, mitSet)}
-
-        <!-- 2. Today's Tasks -->
-        <div class="card bento-tasks">
-          <div class="card-header">
-            <div class="card-title-group">
-              <div class="card-icon">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <!-- Zone 2: Primary Queue + Compact Context Rail -->
+        <div class="operate-grid">
+          <div class="operate-primary">
+            <section class="operate-panel" aria-label="Fit for Now task queue">
+              <div class="operate-panel-head">
+                <div>
+                  <h2 class="card-title">
+                    ${triagePartition.hasTriage ? 'Fit for Now' : "Today's Queue"}
+                    <span class="operate-count-pill tabular">${triagePartition.hasTriage ? triagePartition.fitTasks.length : todayTasks.filter((t) => !t.completed).length}</span>
+                  </h2>
+                  <p class="card-subtitle">${triagePartition.hasTriage ? 'Selection-only triage · MITs pinned first' : 'Sorted by MIT pin, time block &amp; priority'}</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto="tasks">All Tasks →</button>
               </div>
-              <div>
-                <h2 class="card-title">Today's Tasks</h2>
-                <p class="card-subtitle">${triagePartition.hasTriage ? 'Triaged for your current energy &amp; focus (MITs first)' : 'Sorted by time block &amp; priority'}</p>
+
+              <form id="todayQuickTaskForm" class="quick-add-bar operate-quick-add">
+                <input id="todayQuickTaskInput" type="text" class="input rtl-safe bidi-auto" dir="auto" placeholder="Quick-add a task for today…" maxlength="200" autocomplete="off" />
+                <button type="submit" class="btn btn-primary">Add</button>
+              </form>
+
+              <div class="task-list" id="todayTaskList">
+                ${todayTasks.length > 0
+                  ? (triagePartition.hasTriage
+                    ? `
+                      ${triagePartition.fitTasks.length > 0
+                        ? triagePartition.fitTasks.map((t) => renderTaskRowHtml(t, today)).join('')
+                        : (triagePartition.deferredTasks.length > 0
+                          ? `<div class="empty-state" style="padding:18px 12px;"><p style="margin:0;">All open tasks are deferred — expand Deferred below to pull one back.</p></div>`
+                          : '')}
+                      ${triagePartition.doneTasks.length > 0
+                        ? `<div class="operate-sub-divider"><span>Completed</span><span class="tabular">${triagePartition.doneTasks.length}</span></div>
+                           ${triagePartition.doneTasks.map((t) => renderTaskRowHtml(t, today)).join('')}`
+                        : ''}
+                      ${triagePartition.deferredTasks.length > 0
+                        ? `<div class="triage-deferred-box">
+                            <button type="button" class="triage-deferred-toggle" id="triageDeferredToggleBtn" aria-expanded="${triageRuntime.deferredExpanded ? 'true' : 'false'}">
+                              <span>Deferred (<span class="tabular">${triagePartition.deferredTasks.length}</span>)</span>
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${triageRuntime.deferredExpanded ? 180 : 0}deg);transition:transform 0.14s;"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            ${triageRuntime.deferredExpanded
+                              ? `<div class="triage-deferred-list">${triagePartition.deferredTasks.map((t) => renderTaskRowHtml(t, today)).join('')}</div>`
+                              : ''}
+                          </div>`
+                        : ''}
+                    `
+                    : todayTasks.map((t) => renderTaskRowHtml(t, today)).join(''))
+                  : `<div class="empty-state">
+                      <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+                      <h3>Clear slate for today</h3>
+                      <p>Use the quick-add bar above or create a time-blocked task with subtasks.</p>
+                      <button type="button" class="btn btn-secondary btn-sm" id="todayAddTaskModalBtn">New Detailed Task</button>
+                    </div>`}
               </div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-goto="tasks">All Tasks →</button>
+            </section>
+
+            ${window.LifeOS.discipline?.renderQ1StripHtml?.() || ''}
           </div>
 
-          <form id="todayQuickTaskForm" class="quick-add-bar">
-            <input id="todayQuickTaskInput" type="text" class="input rtl-safe" dir="auto" placeholder="Quick-add a task for today…" maxlength="200" autocomplete="off" />
-            <button type="submit" class="btn btn-primary">Add</button>
-          </form>
-
-          <div class="task-list" id="todayTaskList">
-            ${todayTasks.length > 0
-              ? (triagePartition.hasTriage
-                ? `
-                  ${triagePartition.fitTasks.length > 0
-                    ? `<div class="triage-section-label"><span>Fit for Now</span><span class="tabular">${triagePartition.fitTasks.length}</span></div>
-                       ${triagePartition.fitTasks.map((t) => renderTaskRowHtml(t, today)).join('')}`
-                    : (triagePartition.deferredTasks.length > 0
-                      ? `<div class="empty-state" style="padding:14px 12px;"><p style="margin:0;">All open tasks are deferred — expand below to pick one.</p></div>`
-                      : '')}
-                  ${triagePartition.doneTasks.length > 0
-                    ? triagePartition.doneTasks.map((t) => renderTaskRowHtml(t, today)).join('')
-                    : ''}
-                  ${triagePartition.deferredTasks.length > 0
-                    ? `<div class="triage-deferred-box">
-                        <button type="button" class="triage-deferred-toggle" id="triageDeferredToggleBtn" aria-expanded="${triageRuntime.deferredExpanded ? 'true' : 'false'}">
-                          <span>Deferred (<span class="tabular">${triagePartition.deferredTasks.length}</span>)</span>
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${triageRuntime.deferredExpanded ? 180 : 0}deg);transition:transform 0.14s;"><path d="m6 9 6 6 6-6"/></svg>
-                        </button>
-                        ${triageRuntime.deferredExpanded
-                          ? `<div class="triage-deferred-list">${triagePartition.deferredTasks.map((t) => renderTaskRowHtml(t, today)).join('')}</div>`
-                          : ''}
-                      </div>`
-                    : ''}
-                `
-                : todayTasks.map((t) => renderTaskRowHtml(t, today)).join(''))
-              : `<div class="empty-state">
-                  <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
-                  <h3>Clear slate for today</h3>
-                  <p>Use the quick-add bar above or create a time-blocked task with subtasks.</p>
-                  <button type="button" class="btn btn-secondary btn-sm" id="todayAddTaskModalBtn">New Detailed Task</button>
-                </div>`}
-          </div>
-        </div>
-
-        <!-- 3. Today's Schedule -->
-        <div class="card bento-schedule">
-          <div class="card-header">
-            <div class="card-title-group">
-              <div class="card-icon">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          <aside class="operate-rail" aria-label="Today context">
+            <!-- Today's Habits compact strip -->
+            <section class="operate-rail-section">
+              <div class="operate-panel-head">
+                <h2 class="card-title">Habits <span class="operate-count-pill tabular">${habitsDone}/${scheduledHabits.length}</span></h2>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto="habits">Manage →</button>
               </div>
-              <div>
-                <h2 class="card-title">Today's Schedule</h2>
-                <p class="card-subtitle">Google Calendar + time-blocked tasks</p>
-              </div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="todaySyncCalBtn">Sync</button>
-          </div>
+              ${scheduledHabits.length > 0
+                ? `<div class="today-habits-strip">
+                    ${scheduledHabits.map((h) => renderHabitMiniCardHtml(h, today)).join('')}
+                  </div>`
+                : `<div class="empty-state" style="padding:18px 12px;">
+                    <h3>${allHabits.length > 0 ? 'Rest day!' : 'No habits yet'}</h3>
+                    <p>${allHabits.length > 0 ? 'Streaks stay protected today.' : 'Track boolean or numeric daily habits.'}</p>
+                    <button type="button" class="btn btn-secondary btn-sm" id="todayAddHabitBtn">New Habit</button>
+                  </div>`}
+            </section>
 
-          ${scheduleItems.length > 0
-            ? `<div class="timeline-list">
-                ${scheduleItems.map((item) => `
-                  <div class="timeline-item">
-                    <div class="timeline-time">${item.startTime ? escapeHtml(formatTime12(item.startTime)) : 'All day'}</div>
-                    <div class="timeline-bar ${escapeHtml(item.kind)}"></div>
-                    <div class="timeline-body">
-                      <div class="timeline-title rtl-safe" dir="auto" style="${item.completed ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(item.title)}</div>
-                      <div class="timeline-meta">${escapeHtml(item.meta)}${item.endTime ? ' • until ' + escapeHtml(formatTime12(item.endTime)) : ''}</div>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>`
-            : `<div class="empty-state">
-                <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
-                <h3>Open calendar today</h3>
-                <p>Add a start time to any task, or sync Google Calendar to see events here.</p>
-                <button type="button" class="btn btn-secondary btn-sm" id="todayEmptyCalBtn">Sync Google Calendar</button>
-              </div>`}
-        </div>
-
-        <!-- 4. Today's Habits -->
-        <div class="card bento-habits">
-          <div class="card-header">
-            <div class="card-title-group">
-              <div class="card-icon">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            <!-- Today's Schedule -->
+            <section class="operate-rail-section">
+              <div class="operate-panel-head">
+                <h2 class="card-title">Schedule <span class="operate-count-pill tabular">${scheduleItems.length}</span></h2>
+                <button type="button" class="btn btn-ghost btn-sm" id="todaySyncCalBtn">Sync</button>
               </div>
-              <div>
-                <h2 class="card-title">Today's Habits</h2>
-                <p class="card-subtitle">${restCount > 0 ? `${restCount} habit${restCount === 1 ? '' : 's'} on rest day (streak protected)` : 'Flexible streaks respect your schedule'}</p>
-              </div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" data-goto="habits">Manage →</button>
-          </div>
+              ${scheduleItems.length > 0
+                ? `<div class="timeline-list">
+                    ${scheduleItems.map((item) => `
+                      <div class="timeline-item">
+                        <div class="timeline-time">${item.startTime ? escapeHtml(formatTime12(item.startTime)) : 'All day'}</div>
+                        <div class="timeline-bar ${escapeHtml(item.kind)}"></div>
+                        <div class="timeline-body">
+                          <div class="timeline-title rtl-safe bidi-auto" dir="auto" style="${item.completed ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(item.title)}</div>
+                          <div class="timeline-meta">${escapeHtml(item.meta)}${item.endTime ? ' • until ' + escapeHtml(formatTime12(item.endTime)) : ''}</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>`
+                : `<div class="empty-state" style="padding:18px 12px;">
+                    <h3>Open schedule</h3>
+                    <p>Add a start time to a task or sync Google Calendar.</p>
+                    <button type="button" class="btn btn-secondary btn-sm" id="todayEmptyCalBtn">Sync Calendar</button>
+                  </div>`}
+            </section>
 
-          ${scheduledHabits.length > 0
-            ? `<div class="today-habits-grid">
-                ${scheduledHabits.map((h) => renderHabitMiniCardHtml(h, today)).join('')}
-              </div>`
-            : `<div class="empty-state">
-                <div class="empty-state-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
-                <h3>${allHabits.length > 0 ? 'All habits on rest day!' : 'Build your daily rhythm'}</h3>
-                <p>${allHabits.length > 0 ? 'Enjoy your recovery — scheduled streaks stay intact.' : 'Track boolean check-ins or numeric targets like 8 glasses of water.'}</p>
-                <button type="button" class="btn btn-secondary btn-sm" id="todayAddHabitBtn">New Habit</button>
-              </div>`}
-        </div>
-
-        <!-- 5. Quick Journal Check-In -->
-        <div class="card bento-journal">
-          <div class="card-header">
-            <div class="card-title-group">
-              <div class="card-icon">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-              </div>
-              <div>
+            <!-- Quick Check-In -->
+            <section class="operate-rail-section">
+              <div class="operate-panel-head">
                 <h2 class="card-title">Quick Check-In</h2>
-                <p class="card-subtitle">How are you showing up today?</p>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto="journal">Journal →</button>
               </div>
-            </div>
-          </div>
-
-          <div class="journal-quick-group">
-            <div>
-              <div class="rating-row-label">Mood</div>
-              <div class="rating-pills">
-                ${MOODS.map((m) => `
-                  <button type="button" class="rating-btn${Number(todayJournal.mood) === m.value ? ' selected' : ''}" data-quick-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)">
-                    ${m.icon}
-                    <span class="tabular">${m.value}</span>
-                  </button>
-                `).join('')}
+              <div class="journal-quick-group">
+                <div>
+                  <div class="rating-row-label">Mood</div>
+                  <div class="rating-pills">
+                    ${MOODS.map((m) => `
+                      <button type="button" class="rating-btn${Number(todayJournal.mood) === m.value ? ' selected' : ''}" data-quick-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)">
+                        ${m.icon}
+                        <span class="tabular">${m.value}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+                <div>
+                  <div class="rating-row-label">Energy</div>
+                  <div class="rating-pills">
+                    ${ENERGIES.map((en) => `
+                      <button type="button" class="rating-btn${Number(todayJournal.energy) === en.value ? ' selected' : ''}" data-quick-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)">
+                        ${en.icon}
+                        <span class="tabular">${en.value}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
               </div>
-            </div>
+            </section>
 
-            <div>
-              <div class="rating-row-label">Energy</div>
-              <div class="rating-pills">
-                ${ENERGIES.map((en) => `
-                  <button type="button" class="rating-btn${Number(todayJournal.energy) === en.value ? ' selected' : ''}" data-quick-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)">
-                    ${en.icon}
-                    <span class="tabular">${en.value}</span>
-                  </button>
-                `).join('')}
-              </div>
-            </div>
-
-            <button type="button" class="btn btn-secondary" data-goto="journal" style="width:100%;">
-              Open Full Journal Entry →
-            </button>
-          </div>
+            <!-- Currently Reading -->
+            ${renderTodayReadingCardHtml()}
+          </aside>
         </div>
-
-        <!-- 6. Currently Reading • X/52 Widget -->
-        ${renderTodayReadingCardHtml()}
       </div>
     `;
 
@@ -1761,24 +1688,19 @@
         </div>`;
 
     return `
-      <div class="card bento-reading">
-        <div class="card-header" style="margin-bottom:12px;">
-          <div class="card-title-group">
-            <div class="card-icon">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-            </div>
-            <div>
-              <h2 class="card-title">Currently Reading • <span class="tabular">${finishedCount}/52</span></h2>
-              <p class="card-subtitle">
-                <span class="pace-chip pace-${escapeHtml(pace.status)} tabular">${escapeHtml(pace.label)}</span>
-                ${pace.expectedWeek > 0 ? ` · Week <span class="tabular">${pace.expectedWeek}</span> of 52` : ''}
-              </p>
-            </div>
+      <section class="operate-rail-section" aria-label="Currently reading">
+        <div class="operate-panel-head">
+          <div>
+            <h2 class="card-title">Reading <span class="operate-count-pill tabular">${finishedCount}/52</span></h2>
+            <p class="card-subtitle">
+              <span class="pace-chip pace-${escapeHtml(pace.status)} tabular">${escapeHtml(pace.label)}</span>
+              ${pace.expectedWeek > 0 ? ` · W${pace.expectedWeek}/52` : ''}
+            </p>
           </div>
           <button type="button" class="btn btn-ghost btn-sm" data-goto="books">52 Books →</button>
         </div>
         ${itemsHtml}
-      </div>
+      </section>
     `;
   }
 
@@ -2386,6 +2308,11 @@
 
     const today = toDateStr();
     const habits = getActive('Habits');
+    const scheduledToday = habits.filter((h) => isHabitScheduledOn(h, today));
+    const doneToday = scheduledToday.filter((h) => Boolean(getHabitLog(h.id, today)?.completed)).length;
+    const streaks = habits.map((h) => computeHabitStreak(h, today));
+    const bestStreak = streaks.length > 0 ? Math.max(...streaks) : 0;
+    const nmtCount = habits.filter((h) => Boolean(window.LifeOS.discipline?.isNeverMissTwice(h, today))).length;
 
     container.innerHTML = `
       <div class="view-header">
@@ -2400,6 +2327,27 @@
           </button>
         </div>
       </div>
+
+      ${habits.length > 0 ? `
+        <div class="habits-streak-strip" aria-label="Habit streak summary">
+          <div class="hs-stat">
+            <span class="hs-label">Today</span>
+            <span class="hs-val tabular">${doneToday}/${scheduledToday.length}</span>
+          </div>
+          <div class="hs-stat">
+            <span class="hs-label">Best Active Streak</span>
+            <span class="hs-val tabular">${UI_ICONS.flame} ${bestStreak}d</span>
+          </div>
+          <div class="hs-stat">
+            <span class="hs-label">Rest Days Protected</span>
+            <span class="hs-val tabular">${Math.max(0, habits.length - scheduledToday.length)}</span>
+          </div>
+          <div class="hs-stat${nmtCount > 0 ? ' hs-warn' : ''}">
+            <span class="hs-label">Don't Miss Twice</span>
+            <span class="hs-val tabular">${nmtCount}</span>
+          </div>
+        </div>
+      ` : ''}
 
       ${habits.length > 0
         ? `<div class="habits-full-grid">${habits.map((h) => renderHabitFullCardHtml(h, today)).join('')}</div>`

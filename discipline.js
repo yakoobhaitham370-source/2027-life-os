@@ -121,7 +121,7 @@
 
     const cardsHtml = pinnedCells.map((cell) => {
       const parentPillar = cell.type === 'pillar' ? cell : pillarMap.get(Number(cell.pillarIndex));
-      const color = safeColor(cell.color || (parentPillar && parentPillar.color), '#059669');
+      const color = safeColor(cell.color || (parentPillar && parentPillar.color), '#0f766e');
       const pillarName = parentPillar ? (parentPillar.title || 'Pillar') : 'Mandala';
       const title = cell.title && cell.title.trim()
         ? cell.title.trim()
@@ -131,13 +131,13 @@
       return `
         <button type="button" class="q1-card" data-q1-open="${escapeHtml(cell.cellId)}" style="--q1-color:${escapeHtml(color)};">
           <div class="q1-card-top">
-            <span class="q1-pillar">
+            <span class="q1-pillar rtl-safe bidi-auto" dir="auto">
               <span class="chip-dot" style="background:${escapeHtml(color)};"></span>
               ${escapeHtml(pillarName)}
             </span>
             <span class="q1-pct tabular">${pct}%</span>
           </div>
-          <div class="q1-card-title">${escapeHtml(title)}</div>
+          <div class="q1-card-title rtl-safe bidi-auto" dir="auto">${escapeHtml(title)}</div>
           <div class="progress-track q1-track">
             <div class="progress-fill" style="width:${pct}%;background:${escapeHtml(color)};"></div>
           </div>

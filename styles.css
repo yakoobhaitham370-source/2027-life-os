@@ -7058,3 +7058,415 @@ summary:focus-visible {
     height: 44px;
   }
 }
+
+
+/* ============================================================================
+ * v6.4 TODAY VIEW REDESIGN
+ * - Single-row header + compact Focus timer chip/popover (25m / 50m / 90m / 10m)
+ * - Slim single-line Energy / Focus triage strip with Fit/Deferred toggle pill
+ * - Balanced 2-column tablet grid (~1.45fr Tasks | ~1fr Habits + Mood)
+ * - Bottom horizontal pair for Q1 2027 & Reading (X/52)
+ * Zero hardcoded hex — 100% semantic theme tokens.
+ * ============================================================================ */
+
+.today-v64 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.today-header-card {
+  position: static;
+  box-shadow: none;
+  padding: 10px 14px;
+  gap: 8px;
+}
+
+.today-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.today-header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.today-greeting {
+  font-size: clamp(18px, 2vw, 22px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.today-header-sep {
+  color: var(--border-strong);
+  font-size: 12px;
+}
+
+.today-header-meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.today-year-chip {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.today-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.today-counters {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.today-counters strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+/* Compact Focus Timer Chip & Popover */
+.today-focus-popover-wrap {
+  position: relative;
+}
+
+.today-focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.today-focus-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.today-focus-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 45;
+  width: 214px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.today-fp-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.today-fp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.today-fp-grid .focus-preset-btn {
+  min-height: 38px;
+  padding: 0 4px;
+  font-size: 11.5px;
+}
+
+/* Slim Single-Line Triage Strip */
+.today-triage-slim {
+  padding-top: 8px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.today-sliders-inline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.today-triage-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.today-fit-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.today-fit-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.today-triage-clear {
+  padding: 0 8px;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+/* Balanced 2-Column Tablet Grid (~1.45fr Tasks | ~1fr Habits) */
+.today-2col-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.today-col-tasks,
+.today-col-habits {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.today-panel-head {
+  margin-bottom: 10px;
+  align-items: center;
+}
+
+.today-panel-title-wrap {
+  min-width: 0;
+}
+
+/* Slim non-task Google Calendar strip inside left column */
+.today-cal-events-strip {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.today-cal-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.today-cal-strip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.today-cal-strip-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-subtle);
+  min-width: 0;
+}
+
+.today-cal-strip-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.today-cal-strip-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* Compact Today Habit Mini Rows */
+.habit-mini-card.habit-mini-v64 {
+  padding: 8px 10px;
+  border-radius: 10px;
+  gap: 6px;
+  overflow: hidden;
+  position: relative;
+}
+
+.habit-mini-card.habit-mini-v64::before {
+  display: none;
+}
+
+.hm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hm-info {
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.hm-title-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.hm-title-line .habit-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hm-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 1px;
+  padding-left: 15px;
+}
+
+.hm-control {
+  flex-shrink: 0;
+}
+
+.hm-step-val {
+  min-width: 24px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.today-mood-panel {
+  padding: 12px 14px;
+}
+
+/* Bottom Row: Horizontal Pair for Q1 2027 & Reading */
+.today-bottom-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.today-bottom-q1,
+.today-bottom-reading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.today-bottom-q1 > *,
+.today-bottom-reading > * {
+  flex: 1;
+}
+
+.today-bottom-reading .operate-rail-section {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+}
+
+.today-bottom-q1 .bento-q1 {
+  padding: 14px 16px;
+}
+
+@media (max-width: 767px) {
+  .today-2col-grid,
+  .today-bottom-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .today-sliders-inline {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .today-header-right {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .today-focus-popover {
+    left: 0;
+    right: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  .today-focus-chip,
+  .today-fit-toggle {
+    min-height: 44px;
+  }
+
+  .today-fp-grid .focus-preset-btn {
+    min-height: 44px;
+  }
+}

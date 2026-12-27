@@ -535,6 +535,12 @@
     if (lastEl) lastEl.textContent = formatRelativeTime(state._meta.lastSyncedAt);
     const pendingEl = document.getElementById('settingsPendingCount');
     if (pendingEl) pendingEl.textContent = String(getDirtyCount());
+    const settingsSyncBtn = document.getElementById('settingsSyncNowBtn');
+    if (settingsSyncBtn) {
+      const syncing = syncState.status === 'syncing';
+      settingsSyncBtn.disabled = syncing;
+      settingsSyncBtn.textContent = syncing ? 'Syncing…' : 'Sync Now';
+    }
   }
 
   async function apiPost(payload) {
@@ -1258,7 +1264,7 @@
       : 0;
 
     return `
-      <div class="operate-triage-bar today-triage-slim" id="energyTriageCard">
+      <div class="today-controls-strip" id="energyTriageCard" aria-label="Energy, focus, and timer controls">
         <div class="today-sliders-inline">
           <div class="operate-slider-inline">
             <label for="energySlider" class="operate-slider-label">Energy</label>
@@ -1277,11 +1283,26 @@
             <button type="button" class="today-fit-toggle tabular" id="triageBarDeferredJumpBtn" title="Toggle Deferred list">
               Fit ${fitCount}${defCount > 0 ? ` · Def ${defCount}` : ''}
             </button>
-            <button type="button" class="btn btn-ghost btn-sm today-triage-clear" id="triageResetBtn" aria-label="Clear triage">Reset</button>
+            <button type="button" class="btn btn-ghost btn-sm today-triage-clear" id="triageResetBtn" aria-label="Clear triage">Clear</button>
           ` : ''}
           <button type="button" class="btn btn-primary btn-sm" id="triageAiBtn"${triageRuntime.isTriaging ? ' disabled' : ''}>
             ${triageRuntime.isTriaging ? 'Triaging…' : 'Triage with AI'}
           </button>
+          <div class="today-focus-popover-wrap">
+            <button type="button" class="today-focus-chip" id="todayFocusPopoverBtn" aria-expanded="false" aria-controls="todayFocusPopover" title="Start a focus session">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>Focus</span>
+            </button>
+            <div class="today-focus-popover hidden" id="todayFocusPopover" role="menu" aria-label="Focus timer presets">
+              <div class="today-fp-label">Focus Session</div>
+              <div class="today-fp-grid">
+                <button type="button" class="focus-preset-btn" data-today-fp="25">25m</button>
+                <button type="button" class="focus-preset-btn" data-today-fp="50">50m</button>
+                <button type="button" class="focus-preset-btn" data-today-fp="90">90m</button>
+                <button type="button" class="focus-preset-btn" data-today-fp="10">10m</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -1455,138 +1476,105 @@
     const mitSet = new Set(mitIdsToday);
     const triagePartition = partitionTodayTasks(todayTasks, energyCheckin, mitSet, today);
 
-    const nonTaskCalEvents = scheduleItems.filter((item) => item.kind !== 'task');
+    const shortDateLabel = nowDate.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
 
     container.innerHTML = `
-      <div class="today-operate today-v64">
-        <!-- Zone 1: Single-Row Header + Inline Triage Strip -->
-        <header class="operate-topbar today-header-card">
-          <div class="today-header-row">
-            <div class="today-header-left">
-              <h1 class="today-greeting">${escapeHtml(getGreeting())}</h1>
-              <span class="today-header-sep" aria-hidden="true">·</span>
-              <span class="today-header-meta">${escapeHtml(fullDateLabel)}</span>
-              <span class="today-header-sep" aria-hidden="true">·</span>
-              <span class="today-year-chip tabular">${escapeHtml(progressHeading)}</span>
-              ${isMvdToday ? '<span class="mvd-hero-chip">MVD</span>' : ''}
-            </div>
-
-            <div class="today-header-right">
-              <div class="today-counters tabular" aria-label="Today progress">
-                <span><strong>${todayTasksDone}/${todayTasks.length}</strong> tasks</span>
-                <span class="today-header-sep" aria-hidden="true">·</span>
-                <span><strong>${habitsDone}/${scheduledHabits.length}</strong> habits</span>
-              </div>
-
-              <!-- Compact Focus Timer Chip & Popover -->
-              <div class="today-focus-popover-wrap">
-                <button type="button" class="today-focus-chip" id="todayFocusPopoverBtn" aria-expanded="false" aria-controls="todayFocusPopover" title="Start a focus timer">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                  <span>Focus</span>
-                </button>
-                <div class="today-focus-popover hidden" id="todayFocusPopover" role="menu" aria-label="Focus timer presets">
-                  <div class="today-fp-label">Start Focus Timer</div>
-                  <div class="today-fp-grid">
-                    <button type="button" class="focus-preset-btn" data-today-fp="25">25m</button>
-                    <button type="button" class="focus-preset-btn" data-today-fp="50">50m</button>
-                    <button type="button" class="focus-preset-btn" data-today-fp="90">90m</button>
-                    <button type="button" class="focus-preset-btn" data-today-fp="10">10m</button>
-                  </div>
-                </div>
-              </div>
-
-              <button type="button" class="btn btn-secondary btn-sm shutdown-btn${dayClosed ? ' closed' : ''}" id="closeDayBtn" title="${dayClosed ? 'Edit evening shutdown' : 'Run 2-minute evening shutdown'}">
-                ${dayClosed
-                  ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Closed'
-                  : 'Close Day'}
-              </button>
-              <button type="button" class="sync-pill" data-sync-pill data-status="${escapeHtml(syncState.status)}" id="heroSyncPill">
-                <span class="sync-dot"></span>
-                <span class="sync-text-label">${escapeHtml(syncLabelMap[syncState.status] || 'Sync')}</span>
-              </button>
-              <button type="button" class="icon-btn bordered sm" id="heroThemeBtn" title="${escapeHtml(THEME_LABELS[currentTheme])} — click to cycle" aria-label="Cycle theme: Light, Dark, Sepia">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-theme-icon>${THEME_ICON_PATHS[currentTheme]}</svg>
-              </button>
-            </div>
+      <div class="today-operate today-v64 today-v66">
+        <!-- Slim 1-Row Sticky Header ONLY -->
+        <header class="operate-topbar today-sticky-header" aria-label="Today header">
+          <div class="today-sticky-left">
+            <h1 class="today-greeting">${escapeHtml(getGreeting())}</h1>
+            <span class="today-header-sep" aria-hidden="true">·</span>
+            <span class="today-header-meta tabular" title="${escapeHtml(fullDateLabel)}">${escapeHtml(shortDateLabel)}</span>
+            ${isMvdToday ? '<span class="mvd-hero-chip">MVD</span>' : ''}
           </div>
 
-          ${renderEnergyTriageCardHtml(energyCheckin, todayTasks, mitSet)}
+          <div class="today-sticky-right">
+            <div class="today-counters tabular" aria-label="Today progress">
+              <span><strong>${todayTasksDone}/${todayTasks.length}</strong> tasks</span>
+              <span class="today-header-sep" aria-hidden="true">·</span>
+              <span><strong>${habitsDone}/${scheduledHabits.length}</strong> habits</span>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm shutdown-btn${dayClosed ? ' closed' : ''}" id="closeDayBtn" title="${dayClosed ? 'Edit evening shutdown' : 'Run 2-minute evening shutdown'}">
+              ${dayClosed
+                ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Closed'
+                : 'Close Day'}
+            </button>
+            <button type="button" class="sync-pill" data-sync-pill data-status="${escapeHtml(syncState.status)}" id="heroSyncPill">
+              <span class="sync-dot"></span>
+              <span class="sync-text-label">${escapeHtml(syncLabelMap[syncState.status] || 'Sync')}</span>
+            </button>
+          </div>
         </header>
 
-        <!-- Zone 2: Balanced 2-Column Tablet Grid (~1.45fr Tasks | ~1fr Habits) -->
+        <!-- Non-Sticky Scrolling Triage & Focus Strip -->
+        ${renderEnergyTriageCardHtml(energyCheckin, todayTasks, mitSet)}
+
+        <!-- 2-Column Operate Grid (~60% Left | ~40% Right at >= 900px, stacked on mobile) -->
         <div class="today-2col-grid">
-          <!-- Left Column: Fit for Now (no duplicate Schedule card) -->
-          <section class="operate-panel today-col-tasks" aria-label="Fit for Now task queue">
-            <div class="operate-panel-head today-panel-head">
-              <div class="today-panel-title-wrap">
-                <h2 class="card-title">
-                  ${triagePartition.hasTriage ? 'Fit for Now' : "Today's Tasks"}
-                  <span class="operate-count-pill tabular">${triagePartition.hasTriage ? triagePartition.fitTasks.length : todayTasks.filter((t) => !t.completed).length}</span>
-                </h2>
-              </div>
-              <button type="button" class="btn btn-ghost btn-sm" data-goto="tasks">All Tasks →</button>
-            </div>
-
-            <form id="todayQuickTaskForm" class="quick-add-bar operate-quick-add">
-              <input id="todayQuickTaskInput" type="text" class="input rtl-safe bidi-auto" dir="auto" placeholder="Quick-add a task for today…" maxlength="200" autocomplete="off" />
-              <button type="submit" class="btn btn-primary">Add</button>
-            </form>
-
-            <div class="task-list" id="todayTaskList">
-              ${todayTasks.length > 0
-                ? (triagePartition.hasTriage
-                  ? `
-                    ${triagePartition.fitTasks.length > 0
-                      ? triagePartition.fitTasks.map((t) => renderTaskRowHtml(t, today)).join('')
-                      : (triagePartition.deferredTasks.length > 0
-                        ? `<div class="empty-state" style="padding:14px 10px;"><p style="margin:0;">All open tasks are deferred — expand Deferred below to pull one back.</p></div>`
-                        : '')}
-                    ${triagePartition.doneTasks.length > 0
-                      ? `<div class="operate-sub-divider"><span>Completed</span><span class="tabular">${triagePartition.doneTasks.length}</span></div>
-                         ${triagePartition.doneTasks.map((t) => renderTaskRowHtml(t, today)).join('')}`
-                      : ''}
-                    ${triagePartition.deferredTasks.length > 0
-                      ? `<div class="triage-deferred-box">
-                          <button type="button" class="triage-deferred-toggle" id="triageDeferredToggleBtn" aria-expanded="${triageRuntime.deferredExpanded ? 'true' : 'false'}">
-                            <span>Deferred (<span class="tabular">${triagePartition.deferredTasks.length}</span>)</span>
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${triageRuntime.deferredExpanded ? 180 : 0}deg);transition:transform 0.14s;"><path d="m6 9 6 6 6-6"/></svg>
-                          </button>
-                          ${triageRuntime.deferredExpanded
-                            ? `<div class="triage-deferred-list">${triagePartition.deferredTasks.map((t) => renderTaskRowHtml(t, today)).join('')}</div>`
-                            : ''}
-                        </div>`
-                      : ''}
-                  `
-                  : todayTasks.map((t) => renderTaskRowHtml(t, today)).join(''))
-                : `<div class="empty-state" style="padding:20px 12px;">
-                    <h3>Clear slate for today</h3>
-                    <p>Use the quick-add bar above to capture a task.</p>
-                    <button type="button" class="btn btn-secondary btn-sm" id="todayAddTaskModalBtn">New Detailed Task</button>
-                  </div>`}
-            </div>
-
-            ${nonTaskCalEvents.length > 0 ? `
-              <div class="today-cal-events-strip">
-                <div class="today-cal-strip-head">
-                  <span>Google Calendar (${nonTaskCalEvents.length})</span>
-                  <button type="button" class="btn btn-ghost btn-sm" data-goto="calendar">Calendar →</button>
+          <!-- Left Column (~60%): Quick-add, Fit for Now, Deferred, 1-line Q1 anchor bar -->
+          <div class="today-col-tasks">
+            <section class="operate-panel" aria-label="Fit for Now task queue">
+              <div class="operate-panel-head today-panel-head">
+                <div class="today-panel-title-wrap">
+                  <h2 class="card-title">
+                    ${triagePartition.hasTriage ? 'Fit for Now' : "Today's Tasks"}
+                    <span class="operate-count-pill tabular">${triagePartition.hasTriage ? triagePartition.fitTasks.length : todayTasks.filter((t) => !t.completed).length}</span>
+                  </h2>
                 </div>
-                <div class="today-cal-strip-list">
-                  ${nonTaskCalEvents.map((ev) => `
-                    <div class="today-cal-strip-item">
-                      <span class="cal-dot ${escapeHtml(ev.kind)}"></span>
-                      <span class="tabular today-cal-strip-time">${ev.startTime ? escapeHtml(formatTime12(ev.startTime)) : 'All day'}</span>
-                      <span class="rtl-safe bidi-auto today-cal-strip-title" dir="auto">${escapeHtml(ev.title)}</span>
-                    </div>
-                  `).join('')}
-                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-goto="tasks">All Tasks →</button>
               </div>
-            ` : ''}
-          </section>
 
-          <!-- Right Column: Compact Habits + Mood Check-In (no duplicate Energy) -->
-          <div class="today-col-habits">
-            <section class="operate-panel">
+              <form id="todayQuickTaskForm" class="quick-add-bar operate-quick-add">
+                <input id="todayQuickTaskInput" type="text" class="input rtl-safe bidi-auto" dir="auto" placeholder="Quick-add a task for today…" maxlength="200" autocomplete="off" />
+                <button type="submit" class="btn btn-primary">Add</button>
+              </form>
+
+              <div class="task-list" id="todayTaskList">
+                ${todayTasks.length > 0
+                  ? (triagePartition.hasTriage
+                    ? `
+                      ${triagePartition.fitTasks.length > 0
+                        ? triagePartition.fitTasks.map((t) => renderTaskRowHtml(t, today)).join('')
+                        : (triagePartition.deferredTasks.length > 0
+                          ? `<div class="empty-state" style="padding:14px 10px;"><p style="margin:0;">All open tasks are deferred — expand Deferred below to pull one back.</p></div>`
+                          : '')}
+                      ${triagePartition.doneTasks.length > 0
+                        ? `<div class="operate-sub-divider"><span>Completed</span><span class="tabular">${triagePartition.doneTasks.length}</span></div>
+                           ${triagePartition.doneTasks.map((t) => renderTaskRowHtml(t, today)).join('')}`
+                        : ''}
+                      ${triagePartition.deferredTasks.length > 0
+                        ? `<div class="triage-deferred-box">
+                            <button type="button" class="triage-deferred-toggle" id="triageDeferredToggleBtn" aria-expanded="${triageRuntime.deferredExpanded ? 'true' : 'false'}">
+                              <span>Deferred (<span class="tabular">${triagePartition.deferredTasks.length}</span>)</span>
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${triageRuntime.deferredExpanded ? 180 : 0}deg);transition:transform 0.14s;"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            ${triageRuntime.deferredExpanded
+                              ? `<div class="triage-deferred-list">${triagePartition.deferredTasks.map((t) => renderTaskRowHtml(t, today)).join('')}</div>`
+                              : ''}
+                          </div>`
+                        : ''}
+                    `
+                    : todayTasks.map((t) => renderTaskRowHtml(t, today)).join(''))
+                  : `<div class="empty-state" style="padding:20px 12px;">
+                      <h3>Clear slate for today</h3>
+                      <p>Use the quick-add bar above to capture a task.</p>
+                      <button type="button" class="btn btn-secondary btn-sm" id="todayAddTaskModalBtn">New Detailed Task</button>
+                    </div>`}
+              </div>
+            </section>
+
+            <!-- Compact 1-Line Q1 2027 Anchor Bar -->
+            ${window.LifeOS.discipline?.renderQ1StripHtml?.({ compact: true }) || ''}
+          </div>
+
+          <!-- Right Column (~40%): Compact Habits, Time-Axis Schedule, Quick Check-In, Reading -->
+          <div class="today-col-habits today-col-rail">
+            <section class="operate-panel" aria-label="Today's habits">
               <div class="operate-panel-head today-panel-head">
                 <div class="today-panel-title-wrap">
                   <h2 class="card-title">Habits <span class="operate-count-pill tabular">${habitsDone}/${scheduledHabits.length}</span></h2>
@@ -1597,16 +1585,47 @@
                 ? `<div class="today-habits-strip">
                     ${scheduledHabits.map((h) => renderHabitMiniCardHtml(h, today)).join('')}
                   </div>`
-                : `<div class="empty-state" style="padding:18px 12px;">
+                : `<div class="empty-state" style="padding:16px 12px;">
                     <h3>${allHabits.length > 0 ? 'Rest day!' : 'No habits yet'}</h3>
                     <p>${allHabits.length > 0 ? 'Streaks stay protected today.' : 'Track boolean or numeric daily habits.'}</p>
                     <button type="button" class="btn btn-secondary btn-sm" id="todayAddHabitBtn">New Habit</button>
                   </div>`}
             </section>
 
-            <section class="operate-panel today-mood-panel" aria-label="Quick mood check-in">
+            <section class="operate-panel today-schedule-panel" aria-label="Today's schedule">
+              <div class="operate-panel-head today-panel-head">
+                <div class="today-panel-title-wrap">
+                  <h2 class="card-title">Schedule <span class="operate-count-pill tabular">${scheduleItems.length}</span></h2>
+                </div>
+                <div class="today-panel-head-actions">
+                  <button type="button" class="btn btn-ghost btn-sm" id="todaySyncCalBtn" title="Sync Google Calendar">Sync</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-goto="calendar">Calendar →</button>
+                </div>
+              </div>
+              ${scheduleItems.length > 0
+                ? `<div class="today-schedule-axis">
+                    ${scheduleItems.map((item) => `
+                      <div class="axis-slot${item.completed ? ' completed' : ''}">
+                        <span class="axis-time tabular">${item.startTime ? escapeHtml(formatTime12(item.startTime)) : 'All day'}</span>
+                        <span class="axis-rail" aria-hidden="true">
+                          <span class="axis-dot ${escapeHtml(item.kind)}"></span>
+                        </span>
+                        <div class="axis-body">
+                          <div class="axis-title rtl-safe bidi-auto" dir="auto">${escapeHtml(item.title)}</div>
+                          <div class="axis-meta tabular">${escapeHtml(item.meta)}${item.endTime ? ` · until ${escapeHtml(formatTime12(item.endTime))}` : ''}</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>`
+                : `<div class="today-schedule-empty">
+                    <span>No timed blocks or events today.</span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="todayEmptyCalBtn">Sync Calendar</button>
+                  </div>`}
+            </section>
+
+            <section class="operate-panel today-mood-panel" aria-label="Quick check-in">
               <div class="operate-panel-head today-panel-head" style="margin-bottom:8px;">
-                <h2 class="card-title" style="font-size:14px;">Quick Mood</h2>
+                <h2 class="card-title" style="font-size:14px;">Quick Check-In</h2>
                 <button type="button" class="btn btn-ghost btn-sm" data-goto="journal">Journal →</button>
               </div>
               <div class="rating-pills">
@@ -1618,13 +1637,9 @@
                 `).join('')}
               </div>
             </section>
-          </div>
-        </div>
 
-        <!-- Bottom Row: Clean Horizontal Pair for Q1 2027 & Reading -->
-        <div class="today-bottom-pair">
-          <div class="today-bottom-q1">${window.LifeOS.discipline?.renderQ1StripHtml?.() || ''}</div>
-          <div class="today-bottom-reading">${renderTodayReadingCardHtml()}</div>
+            <div class="today-rail-reading">${renderTodayReadingCardHtml()}</div>
+          </div>
         </div>
       </div>
     `;
@@ -1793,15 +1808,18 @@
         }
       });
     });
+    if (window._lifeosOutsideFpHandler) {
+      document.removeEventListener('click', window._lifeosOutsideFpHandler);
+    }
     const onOutsideFp = (e) => {
-      if (!container.isConnected) {
-        document.removeEventListener('click', onOutsideFp);
-        return;
-      }
-      if (fpPop && !fpPop.classList.contains('hidden') && !fpPop.contains(e.target) && !fpBtn?.contains(e.target)) {
-        closeFp();
+      const livePop = document.getElementById('todayFocusPopover');
+      const liveBtn = document.getElementById('todayFocusPopoverBtn');
+      if (livePop && !livePop.classList.contains('hidden') && !livePop.contains(e.target) && !liveBtn?.contains(e.target)) {
+        livePop.classList.add('hidden');
+        liveBtn?.setAttribute('aria-expanded', 'false');
       }
     };
+    window._lifeosOutsideFpHandler = onOutsideFp;
     document.addEventListener('click', onOutsideFp);
 
     container.querySelector('#heroSyncPill')?.addEventListener('click', () => {

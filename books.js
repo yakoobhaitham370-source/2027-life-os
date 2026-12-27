@@ -132,68 +132,58 @@
     const progressPct = Math.min(100, Math.round((stats.finishedCount / 52) * 100));
 
     container.innerHTML = `
-      <div class="view-header">
-        <div>
-          <h1>52-Book Challenge</h1>
-          <p class="view-header-sub">One book a week across 2027 • Track pages, ratings, covers &amp; key takeaways</p>
+      <div class="view-header bk-view-header">
+        <div class="bk-header-title-wrap">
+          <h1>52 Books</h1>
+          <span class="bk-header-sub tabular">${stats.finishedCount}/52 finished</span>
         </div>
-        <div class="view-header-actions">
+        <div class="view-header-actions bk-header-actions">
           <div class="segmented" role="tablist" aria-label="Books view mode">
-            <button type="button" class="seg-btn${viewMode === 'grid' ? ' active' : ''}" data-bk-view="grid">52-Week Grid</button>
-            <button type="button" class="seg-btn${viewMode === 'shelf' ? ' active' : ''}" data-bk-view="shelf">Bookshelf Cards</button>
+            <button type="button" class="seg-btn${viewMode === 'grid' ? ' active' : ''}" data-bk-view="grid">52 Weeks</button>
+            <button type="button" class="seg-btn${viewMode === 'shelf' ? ' active' : ''}" data-bk-view="shelf">Bookshelf</button>
           </div>
           <button type="button" class="btn btn-primary btn-sm" id="bkAddBtn">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-            Add Book
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            Add
           </button>
         </div>
       </div>
 
-      <!-- KPI Strip (Monospace) -->
-      <div class="review-kpi-grid books-kpi-grid">
-        <div class="review-kpi">
-          <span class="review-kpi-label">Books Finished</span>
-          <span class="review-kpi-value tabular">${stats.finishedCount} <span style="font-size:16px;color:var(--text-subtle);">/ 52</span></span>
-          <div class="progress-track" style="height:5px;margin-top:6px;">
+      <!-- Slim Single-Row KPI Strip (Monospace) -->
+      <div class="bk-kpi-strip" aria-label="Reading progress summary">
+        <div class="bk-kpi-item">
+          <span class="bk-kpi-label">Finished</span>
+          <span class="bk-kpi-val tabular">${stats.finishedCount}<span class="bk-kpi-dim">/52</span></span>
+          <div class="progress-track bk-kpi-track" aria-hidden="true">
             <div class="progress-fill" style="width:${progressPct}%"></div>
           </div>
         </div>
-
-        <div class="review-kpi">
-          <span class="review-kpi-label">Pages Read</span>
-          <span class="review-kpi-value tabular">${stats.pagesRead.toLocaleString()}</span>
-          <span class="review-kpi-sub"><span class="tabular">${stats.readingCount}</span> reading · <span class="tabular">${stats.toReadCount}</span> queued</span>
+        <div class="bk-kpi-item">
+          <span class="bk-kpi-label">Pages</span>
+          <span class="bk-kpi-val tabular">${stats.pagesRead.toLocaleString()}</span>
         </div>
-
-        <div class="review-kpi">
-          <span class="review-kpi-label">Avg Rating</span>
-          <span class="review-kpi-value tabular">${stats.avgRating !== null ? stats.avgRating.toFixed(1) : '—'}</span>
-          <span class="review-kpi-sub">${stats.ratedCount > 0 ? `${stats.ratedCount} rated book${stats.ratedCount === 1 ? '' : 's'}` : 'No ratings yet'}</span>
+        <div class="bk-kpi-item">
+          <span class="bk-kpi-label">Avg Rating</span>
+          <span class="bk-kpi-val tabular">${stats.avgRating !== null ? stats.avgRating.toFixed(1) : '—'}</span>
         </div>
-
-        <div class="review-kpi">
-          <span class="review-kpi-label">2027 Pace</span>
-          <span class="review-kpi-value tabular pace-text-${escapeHtml(stats.pace.status)}" style="font-size:clamp(18px,2vw,22px);">${escapeHtml(stats.pace.label)}</span>
-          <span class="review-kpi-sub">${stats.pace.expectedWeek > 0 ? `Week ${stats.pace.expectedWeek} of 52` : 'Goal: 1 book / week'}</span>
+        <div class="bk-kpi-item">
+          <span class="bk-kpi-label">Pace</span>
+          <span class="bk-kpi-val tabular pace-text-${escapeHtml(stats.pace.status)}">${escapeHtml(stats.pace.label)}</span>
         </div>
       </div>
 
-      <!-- Filter Bar -->
-      <div class="card" style="padding:16px 18px;margin-bottom:16px;">
-        <div class="filter-bar" style="margin-bottom:0;">
-          <div class="segmented" role="tablist" aria-label="Book status filter">
-            <button type="button" class="seg-btn${statusFilter === 'all' ? ' active' : ''}" data-bk-status="all">All <span class="tabular" style="opacity:0.7;">(${stats.total})</span></button>
-            <button type="button" class="seg-btn${statusFilter === 'reading' ? ' active' : ''}" data-bk-status="reading">Reading <span class="tabular" style="opacity:0.7;">(${stats.readingCount})</span></button>
-            <button type="button" class="seg-btn${statusFilter === 'to_read' ? ' active' : ''}" data-bk-status="to_read">To Read <span class="tabular" style="opacity:0.7;">(${stats.toReadCount})</span></button>
-            <button type="button" class="seg-btn${statusFilter === 'finished' ? ' active' : ''}" data-bk-status="finished">Finished <span class="tabular" style="opacity:0.7;">(${stats.finishedCount})</span></button>
-          </div>
-          <div class="task-toolbar-right">
-            <select id="bkPillarFilter" class="select select-compact" style="min-height:38px;padding:0 12px;width:auto;">
-              <option value="all"${pillarFilter === 'all' ? ' selected' : ''}>All pillars</option>
-              ${pillars.map((p) => `<option value="${p.pillarIndex}"${String(pillarFilter) === String(p.pillarIndex) ? ' selected' : ''}>${escapeHtml(p.title)}</option>`).join('')}
-            </select>
-          </div>
+      <!-- Single Tight Filter Toolbar -->
+      <div class="bk-toolbar-compact">
+        <div class="segmented bk-status-seg" role="tablist" aria-label="Book status filter">
+          <button type="button" class="seg-btn${statusFilter === 'all' ? ' active' : ''}" data-bk-status="all">All <span class="tabular bk-seg-count">${stats.total}</span></button>
+          <button type="button" class="seg-btn${statusFilter === 'reading' ? ' active' : ''}" data-bk-status="reading">Reading <span class="tabular bk-seg-count">${stats.readingCount}</span></button>
+          <button type="button" class="seg-btn${statusFilter === 'to_read' ? ' active' : ''}" data-bk-status="to_read">To Read <span class="tabular bk-seg-count">${stats.toReadCount}</span></button>
+          <button type="button" class="seg-btn${statusFilter === 'finished' ? ' active' : ''}" data-bk-status="finished">Finished <span class="tabular bk-seg-count">${stats.finishedCount}</span></button>
         </div>
+        <select id="bkPillarFilter" class="select select-compact bk-pillar-select" aria-label="Filter by pillar">
+          <option value="all"${pillarFilter === 'all' ? ' selected' : ''}>All pillars</option>
+          ${pillars.map((p) => `<option value="${p.pillarIndex}"${String(pillarFilter) === String(p.pillarIndex) ? ' selected' : ''}>${escapeHtml(p.title)}</option>`).join('')}
+        </select>
       </div>
 
       ${viewMode === 'grid'
@@ -205,7 +195,6 @@
   }
 
   function renderWeekGridHtml(filteredBooks, allBooks, currentWeek) {
-    // Map weekNum -> books matching filter (and track total unfiltered for empty vs filtered feel)
     const byWeek = new Map();
     filteredBooks.forEach((b) => {
       const wn = Number(b.weekNum);
@@ -234,9 +223,9 @@
 
       if (!primary) {
         cells += `
-          <button type="button" class="bk-week-cell empty${isCurrent ? ' current' : ''}${isDimmed ? ' dimmed' : ''}" data-bk-open-week="${w}" title="Add book for ${padWeek(w)}">
+          <button type="button" class="bk-week-cell bk-week-cell-compact empty${isCurrent ? ' current' : ''}${isDimmed ? ' dimmed' : ''}" data-bk-open-week="${w}" title="Add book for ${padWeek(w)}">
             <span class="bk-week-num tabular">${padWeek(w)}</span>
-            <span class="bk-week-plus">+</span>
+            <span class="bk-week-plus" aria-hidden="true">+</span>
           </button>
         `;
       } else {
@@ -245,12 +234,12 @@
         const pColor = p ? safeColor(p.color, '#059669') : '';
         const extra = list.length - 1;
         cells += `
-          <button type="button" class="bk-week-cell ${meta.cls}${isCurrent ? ' current' : ''}" data-bk-edit="${escapeHtml(primary.id)}" title="${padWeek(w)} — ${escapeHtml(primary.title)}${primary.author ? ' by ' + escapeHtml(primary.author) : ''}">
+          <button type="button" class="bk-week-cell bk-week-cell-compact ${meta.cls}${isCurrent ? ' current' : ''}" data-bk-edit="${escapeHtml(primary.id)}" title="${padWeek(w)} — ${escapeHtml(primary.title)}${primary.author ? ' by ' + escapeHtml(primary.author) : ''}">
             <div class="bk-week-top">
               <span class="bk-week-num tabular">${padWeek(w)}</span>
               ${extra > 0 ? `<span class="bk-week-extra tabular">+${extra}</span>` : (pColor ? `<span class="chip-dot" style="background:${meta.cls === 'finished' ? 'var(--on-accent)' : escapeHtml(pColor)};"></span>` : '')}
             </div>
-            <span class="bk-week-title rtl-safe" dir="auto">${escapeHtml(primary.title || 'Untitled')}</span>
+            <span class="bk-week-title rtl-safe bidi-auto" dir="auto">${escapeHtml(primary.title || 'Untitled')}</span>
             ${primary.status === 'reading' && Number(primary.totalPages) > 0
               ? `<span class="bk-week-meta tabular">${Math.min(100, Math.round(((Number(primary.currentPage) || 0) / Number(primary.totalPages)) * 100))}%</span>`
               : (primary.status === 'finished' && Number(primary.rating) > 0
@@ -267,19 +256,19 @@
     });
 
     return `
-      <div class="card">
+      <div class="card bk-grid-card">
         <div class="bk-grid-legend">
           <span class="cal-legend-item"><span class="bk-swatch finished"></span>Finished</span>
           <span class="cal-legend-item"><span class="bk-swatch reading"></span>Reading</span>
           <span class="cal-legend-item"><span class="bk-swatch to-read"></span>To Read</span>
-          <span class="cal-legend-item"><span class="bk-swatch empty"></span>Open slot</span>
-          ${currentWeek > 0 ? `<span class="cal-legend-item" style="margin-left:auto;"><span class="tabular">Current: ${padWeek(currentWeek)}</span></span>` : ''}
+          <span class="cal-legend-item"><span class="bk-swatch empty"></span>Open</span>
+          ${currentWeek > 0 ? `<span class="cal-legend-item bk-legend-week"><span class="tabular">Now: ${padWeek(currentWeek)}</span></span>` : ''}
         </div>
-        <div class="bk-week-grid">${cells}</div>
+        <div class="bk-week-grid bk-week-grid-compact">${cells}</div>
       </div>
 
       ${unslotted.length > 0 ? `
-        <div style="margin-top:16px;">
+        <div class="bk-unslotted-wrap">
           <div class="task-group-title">Unassigned Week (${unslotted.length})</div>
           ${renderBookshelfHtml(unslotted)}
         </div>
@@ -290,7 +279,7 @@
   function renderBookshelfHtml(books) {
     if (books.length === 0) {
       return `
-        <div class="card empty-state" style="padding:48px 24px;">
+        <div class="card empty-state" style="padding:36px 20px;">
           <div class="empty-state-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
           </div>
@@ -302,7 +291,7 @@
     }
 
     return `
-      <div class="bk-shelf-grid">
+      <div class="bk-shelf-grid bk-shelf-dense">
         ${books.map((b) => {
           const meta = STATUS_META[b.status] || STATUS_META.to_read;
           const p = getPillarByIndex(b.pillarIndex);
@@ -311,63 +300,32 @@
           const cur = Math.max(0, Number(b.currentPage) || 0);
           const tot = Math.max(0, Number(b.totalPages) || 0);
           const pct = b.status === 'finished' ? 100 : (tot > 0 ? Math.min(100, Math.round((cur / tot) * 100)) : 0);
-          const hasTakeaways = Boolean(b.takeaways && b.takeaways.trim());
-          const isOpen = expandedTakeaways.has(b.id);
           const weekLabel = Number(b.weekNum) >= 1 && Number(b.weekNum) <= 52 ? padWeek(b.weekNum) : '—';
+          const shortMeta = b.status === 'finished'
+            ? (Number(b.rating) > 0 ? `${Number(b.rating)}/5` : 'Done')
+            : (b.status === 'reading' && tot > 0 ? `${pct}%` : (b.author || ''));
 
           return `
-            <article class="card bk-card">
-              <div class="bk-card-head">
-                <button type="button" class="bk-cover" data-bk-edit="${escapeHtml(b.id)}" style="--bk-color:${escapeHtml(color)};" aria-label="Edit ${escapeHtml(b.title)}">
+            <article class="bk-tile" data-bk-status-cls="${meta.cls}">
+              <div class="bk-tile-cover-wrap" style="--bk-color:${escapeHtml(color)};">
+                <button type="button" class="bk-tile-cover" data-bk-edit="${escapeHtml(b.id)}" aria-label="Open ${escapeHtml(b.title || 'book')}">
                   ${cover
-                    ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(b.title)}" loading="lazy" data-bk-img-fallback />`
-                    : `<span class="bk-monogram tabular">${escapeHtml(bookInitials(b.title))}</span>`}
+                    ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(b.title || '')}" loading="lazy" data-bk-img-fallback />`
+                    : `<span class="bk-tile-monogram tabular">${escapeHtml(bookInitials(b.title))}</span>`}
                 </button>
-                <div class="bk-card-main">
-                  <div class="bk-card-badges">
-                    <span class="chip tabular">${weekLabel}</span>
-                    <span class="bk-status-chip ${meta.cls}">${escapeHtml(meta.label)}</span>
-                  </div>
-                  <h3 class="bk-card-title rtl-safe" dir="auto" data-bk-edit="${escapeHtml(b.id)}">${escapeHtml(b.title || 'Untitled Book')}</h3>
-                  ${b.author ? `<p class="bk-card-author rtl-safe" dir="auto">${escapeHtml(b.author)}</p>` : ''}
-                  ${Number(b.rating) > 0 ? `<div class="bk-stars" aria-label="Rated ${b.rating} out of 5">${renderStarsText(b.rating)}</div>` : ''}
-                  <div class="bk-meta-row">
-                    ${p ? `<span class="chip"><span class="chip-dot" style="background:${escapeHtml(color)}"></span>${escapeHtml(p.title)}</span>` : ''}
-                    ${b.status === 'finished' && b.finishedDate ? `<span class="chip tabular">${escapeHtml(formatFriendlyDate(b.finishedDate))}</span>` : ''}
-                  </div>
-                </div>
-                <button type="button" class="icon-btn sm" data-bk-edit="${escapeHtml(b.id)}" aria-label="Edit book">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                <span class="bk-tile-week tabular">${weekLabel}</span>
+                <span class="bk-tile-status-dot ${meta.cls}" title="${escapeHtml(meta.label)}" aria-label="${escapeHtml(meta.label)}"></span>
+                <button type="button" class="bk-tile-edit" data-bk-edit="${escapeHtml(b.id)}" aria-label="Edit ${escapeHtml(b.title || 'book')}" title="Edit book">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
                 </button>
               </div>
-
-              ${(b.status === 'reading' || (tot > 0 && b.status !== 'to_read')) ? `
-                <div class="bk-progress-block">
-                  <div class="bk-progress-top">
-                    <span class="tabular" style="font-size:12px;color:var(--text-muted);">${cur}${tot > 0 ? ` / ${tot}` : ''} pages</span>
-                    <span class="tabular" style="font-size:12px;font-weight:700;color:var(--accent-text);">${pct}%</span>
-                  </div>
-                  <div class="progress-track" style="height:5px;">
-                    <div class="progress-fill" style="width:${pct}%"></div>
-                  </div>
-                  ${b.status === 'reading' ? `
-                    <div class="bk-stepper-row">
-                      <button type="button" class="btn btn-secondary btn-sm tabular" data-bk-page="${escapeHtml(b.id)}" data-delta="-10">−10</button>
-                      <button type="button" class="btn btn-secondary btn-sm tabular" data-bk-page="${escapeHtml(b.id)}" data-delta="10">+10</button>
-                    </div>
-                  ` : ''}
-                </div>
-              ` : ''}
-
-              ${hasTakeaways ? `
-                <div class="bk-takeaways-wrap">
-                  <button type="button" class="bk-takeaways-toggle" data-bk-toggle-notes="${escapeHtml(b.id)}">
-                    <span>Key Takeaways</span>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${isOpen ? 180 : 0}deg);transition:transform 140ms;"><path d="m6 9 6 6 6-6"/></svg>
-                  </button>
-                  ${isOpen ? `<p class="bk-takeaways-body">${escapeHtml(b.takeaways)}</p>` : ''}
-                </div>
-              ` : ''}
+              <div class="bk-tile-progress" aria-hidden="true">
+                <div class="bk-tile-progress-fill ${meta.cls}" style="width:${pct}%"></div>
+              </div>
+              <button type="button" class="bk-tile-title-btn" data-bk-edit="${escapeHtml(b.id)}">
+                <span class="bk-tile-title rtl-safe bidi-auto" dir="auto">${escapeHtml(b.title || 'Untitled Book')}</span>
+              </button>
+              ${shortMeta ? `<span class="bk-tile-meta tabular rtl-safe bidi-auto" dir="auto">${escapeHtml(shortMeta)}</span>` : ''}
             </article>
           `;
         }).join('')}

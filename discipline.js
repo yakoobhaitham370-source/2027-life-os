@@ -88,7 +88,8 @@
     return saved;
   }
 
-  function renderQ1StripHtml() {
+  function renderQ1StripHtml(options = {}) {
+    const compact = Boolean(options && options.compact);
     // Refresh live Mandala rollup percentages first (silent, no sync spam)
     if (window.LifeOS.mandala && typeof window.LifeOS.mandala.recalculateMandalaRollups === 'function') {
       window.LifeOS.mandala.recalculateMandalaRollups({ silent: true });
@@ -104,6 +105,43 @@
     });
 
     const pinnedCells = q1.cellIds.map((id) => cellMap.get(id)).filter(Boolean);
+
+    if (compact) {
+      if (pinnedCells.length === 0) {
+        return `
+          <div class="q1-anchor-bar" aria-label="Q1 non-negotiables">
+            <span class="q1-sprint-label">${escapeHtml(q1.label)}</span>
+            <span class="q1-anchor-empty">Pin up to 3 quarterly goals</span>
+            <button type="button" class="btn btn-secondary btn-sm q1-anchor-edit" data-q1-edit>Pick 3</button>
+          </div>
+        `;
+      }
+
+      const inlineChips = pinnedCells.map((cell) => {
+        const parentPillar = cell.type === 'pillar' ? cell : pillarMap.get(Number(cell.pillarIndex));
+        const color = safeColor(cell.color || (parentPillar && parentPillar.color), '#0f766e');
+        const pillarName = parentPillar ? (parentPillar.title || 'Pillar') : 'Mandala';
+        const title = cell.title && cell.title.trim()
+          ? cell.title.trim()
+          : (cell.type === 'goal' ? `Goal ${(Number(cell.goalIndex) || 0) + 1}` : pillarName);
+        const pct = Math.min(100, Math.max(0, Number(cell.progressPct) || 0));
+        return `
+          <button type="button" class="q1-anchor-chip" data-q1-open="${escapeHtml(cell.cellId)}" title="${escapeHtml(pillarName)}: ${escapeHtml(title)} (${pct}%)">
+            <span class="chip-dot" style="background:${escapeHtml(color)};"></span>
+            <span class="q1-anchor-chip-title rtl-safe bidi-auto" dir="auto">${escapeHtml(title)}</span>
+            <span class="q1-anchor-chip-pct tabular">${pct}%</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="q1-anchor-bar" aria-label="Q1 non-negotiables">
+          <span class="q1-sprint-label">${escapeHtml(q1.label)}</span>
+          <div class="q1-anchor-chips">${inlineChips}</div>
+          <button type="button" class="btn btn-ghost btn-sm q1-anchor-edit" data-q1-edit>Edit</button>
+        </div>
+      `;
+    }
 
     if (pinnedCells.length === 0) {
       return `
@@ -827,7 +865,7 @@
 
   function formatPillDayLabel(dateStr, todayIso) {
     if (dateStr === todayIso) return 'Today';
-    if (dateStr === addDays(todayIso, -1)) return 'Yest';
+    if (dateStr === addDays(todayIso, -1)) return 'Yesterday';
     const d = parseLocalDate(dateStr);
     return `${WEEKDAY_SHORT[d.getDay()]} ${d.getDate()}`;
   }

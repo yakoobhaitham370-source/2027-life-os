@@ -5,7 +5,7 @@
  * - Bypass for Google Apps Script API and non-GET requests
  */
 
-const CACHE_VERSION = 'lifeos-2027-v6.4.0';
+const CACHE_VERSION = 'lifeos-2027-v6.7.0';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 

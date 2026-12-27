@@ -229,54 +229,64 @@
     const docUrl = entry.docId ? `https://docs.google.com/document/d/${encodeURIComponent(entry.docId)}/edit` : '';
     const safePhoto = safeImageUrl(draftPhotoUrl);
     const isLocalPhoto = safePhoto.startsWith('data:image/');
+    const todayStr = toDateStr();
+    const isViewingPast = activeDate !== todayStr;
 
     container.innerHTML = `
-      <div class="view-header">
-        <div>
-          <h1>Structured Journal</h1>
-          <p class="view-header-sub">Synced monthly to Google Docs as <code>${escapeHtml(monthDocName)}</code></p>
+      <div class="view-header j-view-header">
+        <div class="j-header-title-row">
+          <h1>Journal</h1>
+          <span class="j-doc-badge tabular">${escapeHtml(monthDocName)}</span>
         </div>
-        <div class="view-header-actions">
-          ${docUrl ? `<a href="${docUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open Google Doc ↗</a>` : ''}
+        <div class="view-header-actions j-header-actions">
+          ${docUrl ? `<a href="${docUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Open Doc ↗</a>` : ''}
           <button type="button" class="btn btn-secondary btn-sm" id="jSyncDocBtn">Sync Doc Now</button>
         </div>
       </div>
 
-      <div class="journal-layout">
-        <!-- Editor Column: Split Meta Header + Distraction-Free Writing Sheet -->
-        <div class="card journal-editor-card journal-split-editor">
-          <form id="journalForm" class="journal-form" autocomplete="off">
-            <!-- Compact Prompt & Meta Header -->
-            <div class="j-meta-header">
-              <div class="journal-date-bar">
-                <button type="button" class="icon-btn sm bordered" id="jPrevDayBtn" aria-label="Previous day">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
-                </button>
-                <input type="date" id="jDateInput" class="input" value="${escapeHtml(activeDate)}" style="min-height:44px;width:auto;padding:4px 10px;" />
-                <button type="button" class="icon-btn sm bordered" id="jNextDayBtn" aria-label="Next day">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
-                </button>
-                <button type="button" class="btn btn-ghost btn-sm" id="jTodayBtn">Today</button>
-                <span class="journal-date-label">${escapeHtml(dateLabel)}</span>
+      <div class="journal-layout journal-layout-v65">
+        <!-- Distraction-Free Writing Column (~72%) -->
+        <div class="journal-editor-shell">
+          <form id="journalForm" class="j-form-v65" autocomplete="off">
+            <!-- Compact 1-2 Row Top Meta Strip -->
+            <div class="j-top-strip">
+              <div class="j-strip-row">
+                <div class="j-date-group">
+                  <button type="button" class="icon-btn sm bordered" id="jPrevDayBtn" aria-label="Previous day">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+                  </button>
+                  <input type="date" id="jDateInput" class="input j-date-input tabular" value="${escapeHtml(activeDate)}" aria-label="Journal date" />
+                  <button type="button" class="icon-btn sm bordered" id="jNextDayBtn" aria-label="Next day">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm${isViewingPast ? ' j-today-highlight' : ''}" id="jTodayBtn">Today</button>
+                  <span class="j-date-pretty">${escapeHtml(dateLabel)}</span>
+                </div>
+
+                <div class="j-inline-tags">
+                  <input id="jTagInput" type="text" class="input j-tag-input rtl-safe bidi-auto" dir="auto" placeholder="Add tag…" maxlength="40" aria-label="Add journal tag" />
+                  <button type="button" id="jAddTagBtn" class="btn btn-secondary btn-sm">Add</button>
+                </div>
               </div>
 
-              <div class="j-meta-grid">
-                <div class="field">
-                  <label>Mood (1–5)</label>
-                  <div class="rating-pills" id="jMoodPicker">
+              <div class="j-strip-row j-ratings-row">
+                <div class="j-seg-group">
+                  <span class="j-seg-label">Mood</span>
+                  <div class="j-seg-pills" id="jMoodPicker" role="group" aria-label="Mood 1 to 5">
                     ${MOODS.map((m) => `
-                      <button type="button" class="rating-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-j-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)">
+                      <button type="button" class="j-seg-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-j-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)" aria-pressed="${Number(draftMood) === m.value ? 'true' : 'false'}">
                         ${m.icon}
                         <span class="tabular">${m.value}</span>
                       </button>
                     `).join('')}
                   </div>
                 </div>
-                <div class="field">
-                  <label>Energy (1–5)</label>
-                  <div class="rating-pills" id="jEnergyPicker">
+
+                <div class="j-seg-group">
+                  <span class="j-seg-label">Energy</span>
+                  <div class="j-seg-pills" id="jEnergyPicker" role="group" aria-label="Energy 1 to 5">
                     ${ENERGIES.map((en) => `
-                      <button type="button" class="rating-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-j-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)">
+                      <button type="button" class="j-seg-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-j-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)" aria-pressed="${Number(draftEnergy) === en.value ? 'true' : 'false'}">
                         ${en.icon}
                         <span class="tabular">${en.value}</span>
                       </button>
@@ -285,121 +295,114 @@
                 </div>
               </div>
 
-              <div class="field">
-                <label for="jTagInput">Tags</label>
-                <div class="tag-editor">
-                  <div id="jTagsList" class="tag-chips"></div>
-                  <div style="display:flex;gap:8px;">
-                    <input id="jTagInput" type="text" class="input rtl-safe bidi-auto" dir="auto" placeholder="Add tag (e.g. deepwork, family) and press Enter" maxlength="40" />
-                    <button type="button" id="jAddTagBtn" class="btn btn-secondary">Add</button>
-                  </div>
-                </div>
+              <div id="jTagsList" class="tag-chips j-tags-strip"></div>
+            </div>
+
+            <!-- Hairline-Separated Auto-Growing Writing Sections -->
+            <div class="j-writing-sheet">
+              <div class="j-section">
+                <label for="jWins" class="j-section-label">Top Wins</label>
+                <textarea id="jWins" class="j-bare-textarea rtl-safe bidi-auto" dir="auto" rows="2" placeholder="What went well today? What moved the needle?">${escapeHtml(entry.wins || '')}</textarea>
+              </div>
+
+              <div class="j-section">
+                <label for="jGratitude" class="j-section-label">Gratitude</label>
+                <textarea id="jGratitude" class="j-bare-textarea rtl-safe bidi-auto" dir="auto" rows="2" placeholder="Three things you're grateful for right now…">${escapeHtml(entry.gratitude || '')}</textarea>
+              </div>
+
+              <div class="j-section">
+                <label for="jReflection" class="j-section-label">Reflection &amp; Lessons</label>
+                <textarea id="jReflection" class="j-bare-textarea rtl-safe bidi-auto" dir="auto" rows="2" placeholder="What challenged you? What will you do differently tomorrow?">${escapeHtml(entry.reflection || '')}</textarea>
+              </div>
+
+              <div class="j-section j-section-last">
+                <label for="jNotes" class="j-section-label">Free Notes</label>
+                <textarea id="jNotes" class="j-bare-textarea j-bare-main rtl-safe bidi-auto" dir="auto" rows="4" placeholder="Write freely — brain dump, ideas, quotes, or memories…">${escapeHtml(entry.notes || '')}</textarea>
               </div>
             </div>
 
-            <!-- Distraction-Free Writing Column -->
-            <div class="j-writing-col">
-              <div class="j-prompt-block">
-                <label for="jWins" class="j-prompt-label">Top Wins</label>
-                <textarea id="jWins" class="textarea j-writing-area rtl-safe bidi-auto" dir="auto" rows="3" placeholder="What went well today? What moved the needle?">${escapeHtml(entry.wins || '')}</textarea>
+            <!-- Single Slim Bottom Action Bar: Photo + Delete + Save -->
+            <div class="j-action-bar">
+              <div class="j-action-left">
+                ${safePhoto ? `
+                  <div class="j-photo-chip">
+                    <img src="${escapeHtml(safePhoto)}" alt="Journal photo for ${escapeHtml(activeDate)}" loading="lazy" class="j-photo-thumb" />
+                    <span class="j-photo-meta">${isLocalPhoto ? 'Offline copy' : 'Saved to Drive'}</span>
+                    <button type="button" class="j-photo-rm" id="jRemovePhotoBtn" aria-label="Remove photo">Remove</button>
+                  </div>
+                ` : `
+                  <label class="btn btn-secondary btn-sm j-upload-btn" for="jPhotoFile">
+                    ${CAMERA_ICON}
+                    <span>${isUploadingPhoto ? 'Uploading…' : 'Upload photo'}</span>
+                    <input id="jPhotoFile" type="file" accept="image/*" class="sr-only" ${isUploadingPhoto ? 'disabled' : ''} />
+                  </label>
+                `}
+                <span id="jPhotoStatus" class="j-photo-status rtl-safe bidi-auto" dir="auto"></span>
               </div>
 
-              <div class="j-prompt-block">
-                <label for="jGratitude" class="j-prompt-label">Gratitude</label>
-                <textarea id="jGratitude" class="textarea j-writing-area rtl-safe bidi-auto" dir="auto" rows="3" placeholder="Three things you're grateful for right now…">${escapeHtml(entry.gratitude || '')}</textarea>
-              </div>
-
-              <div class="j-prompt-block">
-                <label for="jReflection" class="j-prompt-label">Reflection &amp; Lessons</label>
-                <textarea id="jReflection" class="textarea j-writing-area rtl-safe bidi-auto" dir="auto" rows="3" placeholder="What challenged you? What will you do differently tomorrow?">${escapeHtml(entry.reflection || '')}</textarea>
-              </div>
-
-              <div class="j-prompt-block">
-                <label for="jNotes" class="j-prompt-label">Free Notes</label>
-                <textarea id="jNotes" class="textarea j-writing-area j-writing-main rtl-safe bidi-auto" dir="auto" rows="6" placeholder="Write freely — brain dump, ideas, quotes, or memories from the day…">${escapeHtml(entry.notes || '')}</textarea>
-              </div>
-
-              <div class="field">
-                <label>Photo of the Day (Optional)</label>
-                <div class="photo-upload-box">
-                  ${safePhoto ? `
-                    <div class="journal-photo-preview">
-                      <img src="${escapeHtml(safePhoto)}" alt="Journal photo for ${escapeHtml(activeDate)}" loading="lazy" />
-                      <div class="journal-photo-actions">
-                        ${isLocalPhoto ? '<span class="chip rtl-safe bidi-auto" dir="auto" style="background:var(--warning-soft);color:var(--warning);border:none;">Stored locally (offline)</span>' : '<span class="chip rtl-safe bidi-auto" dir="auto" style="background:var(--success-soft);color:var(--success);border:none;">Saved to Drive</span>'}
-                        <button type="button" class="btn btn-danger btn-sm" id="jRemovePhotoBtn">Remove Photo</button>
-                      </div>
-                    </div>
-                  ` : `
-                    <label class="upload-dropzone" for="jPhotoFile">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-                      <span>${isUploadingPhoto ? 'Compressing & uploading…' : 'Upload photo (auto-compressed to 1200px JPEG)'}</span>
-                      <input id="jPhotoFile" type="file" accept="image/*" class="sr-only" ${isUploadingPhoto ? 'disabled' : ''} />
-                    </label>
-                  `}
-                </div>
-                <span id="jPhotoStatus" class="field-hint rtl-safe bidi-auto" dir="auto"></span>
-              </div>
-
-              <div class="j-writing-footer">
-                ${entryHasContent(entry) ? `<button type="button" class="btn btn-danger btn-sm" id="jDeleteBtn">Delete Entry</button>` : '<span></span>'}
-                <button type="submit" class="btn btn-primary" id="jSaveBtn" ${isUploadingPhoto ? 'disabled' : ''}>Save Journal Entry</button>
+              <div class="j-action-right">
+                ${entryHasContent(entry) ? `<button type="button" class="btn btn-ghost btn-sm j-delete-btn" id="jDeleteBtn">Delete</button>` : ''}
+                <button type="submit" class="btn btn-primary btn-sm" id="jSaveBtn" ${isUploadingPhoto ? 'disabled' : ''}>Save Journal Entry</button>
               </div>
             </div>
           </form>
         </div>
 
-        <!-- Searchable Past Entries Sidebar -->
-        <div class="card journal-history-card">
-          <div class="card-header" style="margin-bottom:12px;">
+        <!-- Compact Past Entries Rail (~28%) -->
+        <aside class="card journal-history-card j-history-rail" aria-label="Past journal entries">
+          <div class="j-rail-head">
             <div>
               <h2 class="card-title">Past Entries</h2>
-              <p class="card-subtitle tabular">${allEntries.length} total saved</p>
+              <p class="card-subtitle tabular">${allEntries.length} saved</p>
             </div>
+            ${isViewingPast ? `<button type="button" class="btn btn-secondary btn-sm" id="jRailJumpTodayBtn">Jump to Today</button>` : ''}
           </div>
 
-          <div class="journal-search-controls">
-            <input id="jSearchInput" type="search" class="input rtl-safe" dir="auto" placeholder="Search wins, notes, tags…" value="${escapeHtml(searchQuery)}" style="min-height:40px;" />
-            <div class="field-row" style="gap:8px;">
-              <select id="jMoodFilter" class="select select-compact" style="min-height:38px;padding:0 10px;">
+          <div class="journal-search-controls j-rail-filters">
+            <input id="jSearchInput" type="search" class="input j-search-input rtl-safe bidi-auto" dir="auto" placeholder="Search entries…" value="${escapeHtml(searchQuery)}" />
+            <div class="j-filter-row">
+              <select id="jMoodFilter" class="select select-compact" aria-label="Filter by mood">
                 <option value="all"${moodFilter === 'all' ? ' selected' : ''}>All moods</option>
                 ${MOODS.map((m) => `<option value="${m.value}"${String(moodFilter) === String(m.value) ? ' selected' : ''}>${m.label} (${m.value}/5)</option>`).join('')}
               </select>
-              <select id="jTagFilter" class="select select-compact" style="min-height:38px;padding:0 10px;">
+              <select id="jTagFilter" class="select select-compact" aria-label="Filter by tag">
                 <option value="all"${tagFilter === 'all' ? ' selected' : ''}>All tags</option>
-                ${allTags.map((t) => `<option value="${escapeHtml(t)}" dir="auto" class="rtl-safe"${tagFilter === t ? ' selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
+                ${allTags.map((t) => `<option value="${escapeHtml(t)}" dir="auto" class="rtl-safe bidi-auto"${tagFilter === t ? ' selected' : ''}>#${escapeHtml(t)}</option>`).join('')}
               </select>
             </div>
           </div>
 
-          <div class="journal-entries-list" id="jEntriesList">
+          <div class="journal-entries-list j-rail-list" id="jEntriesList">
             ${filteredEntries.length > 0
               ? filteredEntries.map((e) => {
-                const moodObj = MOODS.find((m) => Number(m.value) === Number(e.mood));
+                const moodVal = Number(e.mood) || 0;
+                const moodCls = moodVal >= 4 ? 'good' : (moodVal === 3 ? 'mid' : (moodVal >= 1 ? 'low' : 'none'));
                 const energyObj = ENERGIES.find((en) => Number(en.value) === Number(e.energy));
-                const preview = (e.wins || e.reflection || e.gratitude || e.notes || '').trim().slice(0, 110);
-                const tags = safeJsonArray(e.tagsJson).slice(0, 4);
+                const preview = (e.wins || e.reflection || e.gratitude || e.notes || '').trim().slice(0, 92);
+                const tags = safeJsonArray(e.tagsJson).slice(0, 2);
                 return `
-                  <button type="button" class="j-entry-item rtl-safe${e.date === activeDate ? ' active' : ''}" dir="auto" data-open-jdate="${escapeHtml(e.date)}">
+                  <button type="button" class="j-entry-item j-rail-item rtl-safe bidi-auto${e.date === activeDate ? ' active' : ''}" dir="auto" data-open-jdate="${escapeHtml(e.date)}">
                     <div class="j-entry-top" dir="ltr">
-                      <span class="j-entry-date tabular rtl-safe" dir="ltr">${escapeHtml(e.date)}</span>
-                      <span class="j-entry-badges rtl-safe" dir="ltr">
+                      <span class="j-rail-date-wrap">
+                        <span class="j-mood-dot mood-${moodCls}" title="${moodVal ? `Mood ${moodVal}/5` : 'No mood logged'}" aria-hidden="true"></span>
+                        <span class="j-entry-date tabular">${escapeHtml(e.date)}</span>
+                      </span>
+                      <span class="j-entry-badges">
                         ${e.photoDriveUrl ? `<span title="Has photo" aria-label="Has photo">${CAMERA_ICON}</span>` : ''}
-                        ${moodObj ? `<span title="Mood ${moodObj.value}/5" aria-label="Mood ${moodObj.label}">${moodObj.icon}</span>` : ''}
-                        ${energyObj ? `<span title="Energy ${energyObj.value}/5" aria-label="Energy ${energyObj.label}">${energyObj.icon}</span>` : ''}
+                        ${energyObj ? `<span class="j-rail-energy tabular" title="Energy ${energyObj.value}/5">E${energyObj.value}</span>` : ''}
                       </span>
                     </div>
-                    ${preview ? `<div class="j-entry-preview rtl-safe" dir="auto">${escapeHtml(preview)}${preview.length >= 110 ? '…' : ''}</div>` : ''}
-                    ${tags.length > 0 ? `<div class="j-entry-tags">${tags.map((t) => `<span class="chip rtl-safe" dir="auto">#${escapeHtml(String(t).replace(/^#/, ''))}</span>`).join('')}</div>` : ''}
+                    ${preview ? `<div class="j-entry-preview j-rail-preview rtl-safe bidi-auto" dir="auto">${escapeHtml(preview)}${preview.length >= 92 ? '…' : ''}</div>` : ''}
+                    ${tags.length > 0 ? `<div class="j-entry-tags">${tags.map((t) => `<span class="chip chip-compact rtl-safe bidi-auto" dir="auto">#${escapeHtml(String(t).replace(/^#/, ''))}</span>`).join('')}</div>` : ''}
                   </button>
                 `;
               }).join('')
-              : `<div class="empty-state" style="padding:22px 14px;">
-                  <h3>${allEntries.length === 0 ? 'No entries yet' : 'No matching entries'}</h3>
-                  <p>${allEntries.length === 0 ? 'Write your first reflection on the left to start your monthly Google Doc.' : 'Try clearing your search or filters.'}</p>
+              : `<div class="empty-state" style="padding:20px 10px;">
+                  <h3>${allEntries.length === 0 ? 'No entries yet' : 'No matches'}</h3>
+                  <p>${allEntries.length === 0 ? 'Write your first entry to start your monthly Google Doc.' : 'Clear filters to view entries.'}</p>
                 </div>`}
           </div>
-        </div>
+        </aside>
       </div>
     `;
 
@@ -427,8 +430,19 @@
 
   function bindJournalEvents(container, entry) {
     const markDraft = () => { dirtyDraftDate = activeDate; };
+    const autoGrow = (el) => {
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.max(76, el.scrollHeight)}px`;
+    };
     ['#jWins', '#jGratitude', '#jReflection', '#jNotes'].forEach((sel) => {
-      container.querySelector(sel)?.addEventListener('input', markDraft);
+      const el = container.querySelector(sel);
+      if (!el) return;
+      autoGrow(el);
+      el.addEventListener('input', () => {
+        autoGrow(el);
+        markDraft();
+      });
     });
 
     // Date navigation
@@ -442,6 +456,7 @@
     container.querySelector('#jPrevDayBtn')?.addEventListener('click', () => jumpToDate(addDays(activeDate, -1)));
     container.querySelector('#jNextDayBtn')?.addEventListener('click', () => jumpToDate(addDays(activeDate, 1)));
     container.querySelector('#jTodayBtn')?.addEventListener('click', () => jumpToDate(toDateStr()));
+    container.querySelector('#jRailJumpTodayBtn')?.addEventListener('click', () => jumpToDate(toDateStr()));
 
     // Mood / Energy selectors
     container.querySelectorAll('[data-j-mood]').forEach((btn) => {
@@ -449,7 +464,11 @@
         const val = Number(btn.dataset.jMood);
         draftMood = draftMood === val ? '' : val;
         markDraft();
-        container.querySelectorAll('[data-j-mood]').forEach((b) => b.classList.toggle('selected', Number(b.dataset.jMood) === draftMood));
+        container.querySelectorAll('[data-j-mood]').forEach((b) => {
+          const on = Number(b.dataset.jMood) === draftMood;
+          b.classList.toggle('selected', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
       });
     });
     container.querySelectorAll('[data-j-energy]').forEach((btn) => {
@@ -457,7 +476,11 @@
         const val = Number(btn.dataset.jEnergy);
         draftEnergy = draftEnergy === val ? '' : val;
         markDraft();
-        container.querySelectorAll('[data-j-energy]').forEach((b) => b.classList.toggle('selected', Number(b.dataset.jEnergy) === draftEnergy));
+        container.querySelectorAll('[data-j-energy]').forEach((b) => {
+          const on = Number(b.dataset.jEnergy) === draftEnergy;
+          b.classList.toggle('selected', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
       });
     });
 

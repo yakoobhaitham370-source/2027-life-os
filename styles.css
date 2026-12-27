@@ -5813,8 +5813,8 @@ summary:focus-visible {
 }
 
 .hs-stat.hs-warn {
-  border-color: var(--warning);
-  background: var(--warning-soft);
+  border-color: var(--border-subtle);
+  background: var(--bg-surface);
 }
 
 .hs-label {
@@ -6751,5 +6751,310 @@ summary:focus-visible {
 @media (max-width: 899px) and (min-width: 768px) {
   .main-content {
     padding-bottom: calc(var(--mobile-nav-h) + var(--safe-bottom) + 78px);
+  }
+}
+
+
+/* ============================================================================
+ * v6.3.1 HABITS VIEW CLEANUP
+ * - Single deduplicated date bar + right-aligned native date picker
+ * - 3-row flat habit cards (no heavy colored top bar)
+ * - Strictly contained weekday pills + 30-day heatmap (no right-edge overflow)
+ * - Uniform flat KPI summary strip in dark mode
+ * Zero hardcoded hex — 100% semantic theme tokens.
+ * ============================================================================ */
+
+.hs-val.hs-val-muted-warn {
+  color: var(--warning);
+}
+
+.habit-date-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.habit-date-week-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 0;
+}
+
+.habit-day-chip {
+  min-width: 60px;
+  min-height: 44px;
+  padding: 4px 11px;
+  font-size: 12px;
+}
+
+.habit-full-card.habit-row-compact::before {
+  display: none;
+}
+
+.card.habit-row-compact {
+  padding: 12px 14px;
+  gap: 8px;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.card.habit-row-compact.habit-retro-card {
+  border-color: var(--border-strong);
+}
+
+/* Row 1: Dot + Title | Inline Control + Edit */
+.hb-r1 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hb-r1-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.hb-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.hb-r1-title .habit-name-compact {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.hb-r1-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.hb-inline-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-subtle);
+  padding: 1px;
+}
+
+.stepper-btn.hb-step-btn {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  font-size: 17px;
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+}
+
+.stepper-btn.hb-step-btn:hover {
+  background: var(--bg-surface-hover);
+}
+
+.input.hb-step-input {
+  width: 48px;
+  min-width: 44px;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  -moz-appearance: textfield;
+}
+
+.input.hb-step-input::-webkit-outer-spin-button,
+.input.hb-step-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.habit-toggle-btn.hb-toggle-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-radius: var(--radius-sm);
+}
+
+.icon-btn.sm.hb-edit-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+}
+
+/* Row 2: Single Quiet Meta Line */
+.hb-r2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.hb-r2-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex-wrap: wrap;
+}
+
+.hb-sep {
+  color: var(--border-strong);
+}
+
+.hb-tag {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hb-nmt-text {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.hb-clear-link {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  padding: 4px 6px;
+  min-height: 28px;
+  flex-shrink: 0;
+}
+
+.hb-clear-link:hover {
+  color: var(--danger);
+}
+
+/* Row 3: Weekday Schedule + Strictly Aligned 30-Day Heatmap */
+.hb-r3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.hb-r3 .habit-days-pills.habit-days-compact {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.hb-r3 .heatmap-30.heatmap-compact {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.hb-r3 .heat-cell {
+  width: 100%;
+  height: 10px;
+  min-width: 0;
+  border-radius: 2px;
+  background: var(--bg-surface-subtle);
+}
+
+.hb-r3 .heat-cell.selected-day {
+  outline: 1.5px solid var(--accent-text);
+  outline-offset: -1px;
+}
+
+@media (max-width: 640px) {
+  .habit-date-bar {
+    flex-wrap: wrap;
+  }
+
+  .habit-date-picker-wrap,
+  .habit-date-input {
+    width: 100%;
+  }
+
+  .stepper-btn.hb-step-btn {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .input.hb-step-input {
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .habit-toggle-btn.hb-toggle-inline {
+    min-height: 40px;
+  }
+
+  .hb-r3 {
+    gap: 8px;
+  }
+}
+
+/* Guarantee comfortable 44px touch targets on touch-primary devices for stepper & toggle */
+@media (pointer: coarse) {
+  .stepper-btn.hb-step-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .input.hb-step-input,
+  .habit-toggle-btn.hb-toggle-inline {
+    min-height: 44px;
+    height: 44px;
   }
 }

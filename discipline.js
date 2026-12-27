@@ -864,48 +864,51 @@
       cellsHtml += `<div class="heat-cell ${cls}" title="${escapeHtml(ds)}${isDone ? ' • Done' : (scheduled ? ' • Missed' : ' • Rest')}"></div>`;
     }
 
-    const editLabel = isPastDate ? `Log for ${logDate}` : 'Today';
+    const editLabel = isPastDate ? `Log ${logDate}` : '';
+    const goalShort = goal ? (goal.title || '').trim() : '';
 
     return `
       <div class="card habit-full-card habit-row-compact${isPastDate ? ' habit-retro-card' : ''}" style="--habit-color:${escapeHtml(color)}" data-habit-card="${escapeHtml(h.id)}">
-        <div class="habit-compact-top">
-          <div class="habit-compact-title-wrap">
-            <div class="habit-name habit-name-compact rtl-safe bidi-auto" dir="auto">${escapeHtml(h.title)}</div>
-            <div class="habit-compact-meta tabular">
-              <span>${isNumeric ? `${val}/${target}${unit}` : 'Boolean'}</span>
-              <span class="streak-badge streak-badge-compact tabular">${flameIcon} ${streak}d</span>
-              ${!isDateScheduled ? `<span class="chip chip-compact">Rest</span>` : ''}
-              ${isNmt ? `<span class="nmt-badge">NMT</span>` : ''}
-              ${goal ? `<span class="chip chip-compact rtl-safe bidi-auto" dir="auto"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
-            </div>
+        <!-- Row 1: Dot + Title | Inline Control + Edit -->
+        <div class="hb-r1">
+          <div class="hb-r1-title">
+            <span class="hb-color-dot" style="background:${escapeHtml(color)}" aria-hidden="true"></span>
+            <span class="habit-name habit-name-compact rtl-safe bidi-auto" dir="auto">${escapeHtml(h.title)}</span>
           </div>
-          <button type="button" class="icon-btn sm task-action-compact" data-edit-habit="${escapeHtml(h.id)}" aria-label="Edit habit" title="Edit habit">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
-          </button>
+          <div class="hb-r1-actions">
+            ${isNumeric ? `
+              <div class="hb-inline-stepper">
+                <button type="button" class="stepper-btn hb-step-btn" data-retro-dec="${escapeHtml(h.id)}" aria-label="Decrease ${escapeHtml(h.title)}">−</button>
+                <input id="hNum_${escapeHtml(h.id)}" type="number" min="0" step="any" inputmode="decimal" class="input hb-step-input tabular" value="${val}" data-retro-num-input="${escapeHtml(h.id)}" aria-label="Value for ${escapeHtml(h.title)} on ${escapeHtml(logDate)}" />
+                <button type="button" class="stepper-btn hb-step-btn" data-retro-inc="${escapeHtml(h.id)}" aria-label="Increase ${escapeHtml(h.title)}">+</button>
+              </div>
+            ` : `
+              <button type="button" class="habit-toggle-btn hb-toggle-inline${done ? ' done' : ''}" data-retro-toggle="${escapeHtml(h.id)}" aria-label="${done ? 'Completed' : 'Mark done'} ${escapeHtml(h.title)}${editLabel ? ' ' + escapeHtml(editLabel) : ''}">
+                ${done ? `${checkIcon}<span>Done</span>` : '<span>Mark Done</span>'}
+              </button>
+            `}
+            <button type="button" class="icon-btn sm hb-edit-btn" data-edit-habit="${escapeHtml(h.id)}" aria-label="Edit habit" title="Edit habit">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+            </button>
+          </div>
         </div>
 
-        ${isNumeric ? `
-          <div class="habit-compact-controls">
-            <div class="stepper-row stepper-row-compact">
-              <button type="button" class="stepper-btn stepper-btn-compact" data-retro-dec="${escapeHtml(h.id)}" aria-label="Decrease ${escapeHtml(h.title)}">−</button>
-              <input id="hNum_${escapeHtml(h.id)}" type="number" min="0" step="any" inputmode="decimal" class="input habit-num-input habit-num-compact tabular" value="${val}" data-retro-num-input="${escapeHtml(h.id)}" aria-label="Value for ${escapeHtml(h.title)} on ${escapeHtml(logDate)}" />
-              <button type="button" class="stepper-btn stepper-btn-compact" data-retro-inc="${escapeHtml(h.id)}" aria-label="Increase ${escapeHtml(h.title)}">+</button>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm habit-save-compact" data-retro-num-save="${escapeHtml(h.id)}">Save</button>
-            ${hasLoggedValue ? `<button type="button" class="btn btn-ghost btn-sm habit-clear-btn habit-clear-compact" data-retro-clear="${escapeHtml(h.id)}" title="Clear log for ${escapeHtml(logDate)}">Clear</button>` : ''}
+        <!-- Row 2: Single Quiet Meta Line -->
+        <div class="hb-r2 tabular">
+          <div class="hb-r2-info">
+            <span>${isNumeric ? `${val}/${target}${unit}` : (done ? 'Completed' : 'Not logged')}</span>
+            <span class="hb-sep" aria-hidden="true">·</span>
+            <span>${streak}d streak</span>
+            ${!isDateScheduled ? `<span class="hb-sep" aria-hidden="true">·</span><span>Rest day</span>` : ''}
+            ${goalShort ? `<span class="hb-sep" aria-hidden="true">·</span><span class="hb-tag rtl-safe bidi-auto" dir="auto">${escapeHtml(goalShort)}</span>` : ''}
+            ${isNmt ? `<span class="hb-sep" aria-hidden="true">·</span><span class="hb-nmt-text">Don't miss twice</span>` : ''}
           </div>
-          <div class="habit-progress-bar habit-progress-compact"><div class="habit-progress-fill" style="width:${pct}%"></div></div>
-        ` : `
-          <div class="habit-toggle-row habit-compact-controls">
-            <button type="button" class="habit-toggle-btn habit-toggle-compact${done ? ' done' : ''}" data-retro-toggle="${escapeHtml(h.id)}">
-              ${done ? `${checkIcon} Done${isPastDate ? ` (${escapeHtml(logDate)})` : ''}` : `Mark Done${isPastDate ? ` (${escapeHtml(logDate)})` : ''}`}
-            </button>
-            ${isPastDate && hasLoggedValue ? `<button type="button" class="btn btn-ghost btn-sm habit-clear-btn habit-clear-compact" data-retro-clear="${escapeHtml(h.id)}" aria-label="Clear log for ${escapeHtml(h.title)} on ${escapeHtml(logDate)}">Clear</button>` : ''}
-          </div>
-        `}
+          ${isPastDate && hasLoggedValue ? `<button type="button" class="hb-clear-link" data-retro-clear="${escapeHtml(h.id)}" aria-label="Clear log for ${escapeHtml(h.title)} on ${escapeHtml(logDate)}">Clear</button>` : ''}
+        </div>
 
-        <div class="habit-compact-foot">
-          <div class="habit-days-pills habit-days-compact">
+        <!-- Row 3: Weekday Schedule + Aligned 30-Day Heatmap -->
+        <div class="hb-r3">
+          <div class="habit-days-pills habit-days-compact" aria-label="Schedule days">
             ${WEEKDAY_ORDER.map((d) => `<span class="day-pill day-pill-compact${sched.includes(d) ? ' on' : ''}">${WEEKDAY_SHORT[d].charAt(0)}</span>`).join('')}
           </div>
           <div class="heatmap-30 heatmap-compact" title="Last 30 days">${cellsHtml}</div>
@@ -921,7 +924,6 @@
     const todayIso = getTodayBaghdadIso();
     const logDate = getSelectedHabitDate();
     const isPastDate = logDate < todayIso;
-    const yesterdayIso = addDays(todayIso, -1);
 
     const habits = store.getActive('Habits');
     const scheduledOnLogDate = habits.filter((h) => store.isHabitScheduledOn(h, logDate));
@@ -929,17 +931,17 @@
     const streaks = habits.map((h) => computeHabitStreakActive(h, todayIso));
     const bestStreak = streaks.length > 0 ? Math.max(...streaks) : 0;
     const nmtCount = habits.filter((h) => isNeverMissTwice(h, todayIso)).length;
-    const flameIcon = (ui.icons && ui.icons.flame) || '';
 
-    // Last 7 days quick pills (oldest -> newest so Today sits on the right)
-    const last7 = [];
-    for (let i = 6; i >= 0; i--) {
+    // Single deduplicated 7-day strip: Today, Yesterday, then rolling past 5 days
+    const datePills = [];
+    for (let i = 0; i < 7; i++) {
       const ds = addDays(todayIso, -i);
       const schedCount = habits.filter((h) => store.isHabitScheduledOn(h, ds)).length;
       const doneCount = habits.filter((h) => store.isHabitScheduledOn(h, ds) && Boolean(findActiveHabitLog(h.id, ds)?.completed)).length;
       const ratio = schedCount > 0 ? doneCount / schedCount : 0;
       const dotCls = schedCount === 0 ? '' : (ratio >= 1 ? 'full' : (ratio > 0 ? 'partial' : ''));
-      last7.push({ ds, label: formatPillDayLabel(ds, todayIso), dotCls });
+      const label = i === 0 ? 'Today' : (i === 1 ? 'Yesterday' : `${WEEKDAY_SHORT[parseLocalDate(ds).getDay()]} ${parseLocalDate(ds).getDate()}`);
+      datePills.push({ ds, label, dotCls });
     }
 
     container.innerHTML = `
@@ -956,19 +958,15 @@
         </div>
       </div>
 
-      <!-- Retroactive Habit Date Selector Bar -->
+      <!-- Single Deduplicated Date Selector Bar -->
       <section class="habit-date-bar" aria-label="Select habit log date">
-        <div class="habit-date-quick">
-          <button type="button" class="habit-date-pill${logDate === todayIso ? ' active' : ''}" data-habit-date="${todayIso}">Today</button>
-          <button type="button" class="habit-date-pill${logDate === yesterdayIso ? ' active' : ''}" data-habit-date="${yesterdayIso}">Yesterday</button>
-          <div class="habit-date-week-strip" role="group" aria-label="Last 7 days">
-            ${last7.map((d) => `
-              <button type="button" class="habit-day-chip tabular${logDate === d.ds ? ' active' : ''}" data-habit-date="${d.ds}" aria-pressed="${logDate === d.ds ? 'true' : 'false'}" title="${d.ds}">
-                <span>${escapeHtml(d.label)}</span>
-                ${d.dotCls ? `<span class="habit-day-dot ${d.dotCls}" aria-hidden="true"></span>` : ''}
-              </button>
-            `).join('')}
-          </div>
+        <div class="habit-date-week-strip" role="group" aria-label="Quick date selection">
+          ${datePills.map((d) => `
+            <button type="button" class="habit-day-chip tabular${logDate === d.ds ? ' active' : ''}" data-habit-date="${d.ds}" aria-pressed="${logDate === d.ds ? 'true' : 'false'}" title="${d.ds}">
+              <span>${escapeHtml(d.label)}</span>
+              ${d.dotCls ? `<span class="habit-day-dot ${d.dotCls}" aria-hidden="true"></span>` : ''}
+            </button>
+          `).join('')}
         </div>
         <div class="habit-date-picker-wrap">
           <label for="habitLogDateInput" class="sr-only">Choose habit log date</label>
@@ -994,15 +992,15 @@
           </div>
           <div class="hs-stat">
             <span class="hs-label">Best Active Streak</span>
-            <span class="hs-val tabular">${flameIcon} ${bestStreak}d</span>
+            <span class="hs-val tabular">${bestStreak}d</span>
           </div>
           <div class="hs-stat">
             <span class="hs-label">Rest Days Protected</span>
             <span class="hs-val tabular">${Math.max(0, habits.length - scheduledOnLogDate.length)}</span>
           </div>
-          <div class="hs-stat${nmtCount > 0 ? ' hs-warn' : ''}">
+          <div class="hs-stat">
             <span class="hs-label">Don't Miss Twice</span>
-            <span class="hs-val tabular">${nmtCount}</span>
+            <span class="hs-val tabular${nmtCount > 0 ? ' hs-val-muted-warn' : ''}">${nmtCount}</span>
           </div>
         </div>
       ` : ''}
@@ -1084,19 +1082,29 @@
       });
     });
 
-    container.querySelectorAll('[data-retro-num-save]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const habitId = btn.dataset.retroNumSave;
+    // Auto-save numeric input on change / blur / Enter (no separate Save button needed)
+    container.querySelectorAll('[data-retro-num-input]').forEach((input) => {
+      const commit = () => {
+        const habitId = input.dataset.retroNumInput;
         const habit = (window.LifeOS.getState().Habits || []).find((h) => h.id === habitId);
         if (!habit) return;
-        const input = container.querySelector(`[data-retro-num-input="${CSS.escape(habitId)}"]`);
-        const nextVal = Math.max(0, Number(input?.value) || 0);
+        const nextVal = Math.max(0, Math.round((Number(input.value) || 0) * 100) / 100);
         const existing = findActiveHabitLog(habit.id, logDate);
+        const prevVal = existing ? Number(existing.value) || 0 : 0;
+        if (existing && prevVal === nextVal) return;
+        if (!existing && nextVal === 0) return;
         const wasDone = Boolean(existing && existing.completed);
         const target = Number(habit.targetValue) || 1;
         writeRetroHabitLog(habit, logDate, nextVal);
-        if (!wasDone && nextVal >= target) maybeTriggerFx(habitId, '[data-retro-num-save]', 'data-retro-num-save');
-        ui.toast(`Saved ${habit.title} for ${logDate}`, 'success', 2000);
+        if (!wasDone && nextVal >= target) maybeTriggerFx(habitId, '[data-retro-num-input]', 'data-retro-num-input');
+      };
+      input.addEventListener('change', commit);
+      input.addEventListener('blur', commit);
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          input.blur();
+        }
       });
     });
 

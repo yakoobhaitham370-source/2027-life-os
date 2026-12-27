@@ -6212,3 +6212,544 @@ summary:focus-visible {
     border-left: 0;
   }
 }
+
+
+/* ============================================================================
+ * v6.2 RETROACTIVE HABIT LOGGING
+ * Date selector bar, 7-day quick pills, backfill banner, inline numeric input
+ * Zero hardcoded hex — 100% semantic theme tokens.
+ * ============================================================================ */
+
+.habit-date-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.habit-date-quick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.habit-date-week-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+  padding-bottom: 2px;
+}
+
+.habit-date-pill,
+.habit-day-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.habit-day-chip {
+  flex-direction: column;
+  gap: 3px;
+  min-width: 56px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+.habit-date-pill:hover,
+.habit-day-chip:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.habit-date-pill.active,
+.habit-day-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.habit-day-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.habit-day-dot.full {
+  background: var(--success);
+}
+
+.habit-day-dot.partial {
+  background: var(--warning);
+}
+
+.habit-day-chip.active .habit-day-dot {
+  background: var(--on-accent);
+}
+
+.habit-date-picker-wrap {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.habit-date-input {
+  min-height: 44px;
+  font-size: 16px;
+  width: auto;
+  min-width: 158px;
+  padding: 0 10px;
+}
+
+.habit-backfill-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+}
+
+.habit-backfill-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.habit-backfill-copy span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.habit-retro-card {
+  border-color: var(--border-strong);
+}
+
+.habit-retro-num-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.habit-num-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  padding: 0 10px;
+}
+
+.habit-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.habit-toggle-row .habit-toggle-btn {
+  flex: 1;
+  min-height: 44px;
+}
+
+.habit-clear-btn {
+  min-height: 44px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.habit-clear-btn:hover {
+  color: var(--danger);
+}
+
+.heat-cell.selected-day {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
+}
+
+@media (max-width: 899px) {
+  .habit-date-picker-wrap,
+  .habit-date-input {
+    width: 100%;
+  }
+
+  .habit-date-quick {
+    flex: 1 1 100%;
+  }
+}
+
+
+/* ============================================================================
+ * v6.3 COMPACT TASKS & HABITS (Phone & Tablet / HONOR MagicPad 2)
+ * - 2-line max task rows (44x44 checkbox hit target + clamped title + full-width meta strip)
+ * - Compact single-row/2-line habit rows with inline stepper & slim heatmap footer
+ * - Tighter mobile toolbar spacing + tablet 2-column density + FAB safe clearance
+ * Zero hardcoded hex — 100% semantic theme tokens.
+ * ============================================================================ */
+
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-row.task-row-compact {
+  padding: 6px 10px 6px 2px;
+  border-radius: 12px;
+  gap: 2px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-elevated);
+}
+
+.task-row.task-row-compact.mit-pinned {
+  border-left: 3px solid var(--accent);
+}
+
+.task-line-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.check-btn.check-btn-compact {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: -4px 0;
+  border: 0 !important;
+  background: transparent !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: none !important;
+}
+
+.check-btn.check-btn-compact .check-box {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.check-btn.check-btn-compact.checked .check-box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.task-title-hit {
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+  padding: 2px 2px;
+}
+
+.task-row-compact .task-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.task-actions.task-actions-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.icon-btn.sm.task-action-compact {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: var(--radius-sm);
+}
+
+.task-line-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 2px 46px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.chip.chip-compact {
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 1.35;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Compact Habits Rows */
+.habits-full-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.card.habit-row-compact {
+  padding: 10px 12px;
+  border-radius: 12px;
+  gap: 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+.habit-compact-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.habit-compact-title-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.habit-name.habit-name-compact {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.habit-compact-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.streak-badge.streak-badge-compact {
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+.habit-compact-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.stepper-row.stepper-row-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.stepper-btn.stepper-btn-compact {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  flex-shrink: 0;
+}
+
+.habit-num-input.habit-num-compact {
+  flex: 1;
+  min-width: 56px;
+  min-height: 44px;
+  font-size: 16px;
+  text-align: center;
+  padding: 0 6px;
+}
+
+.habit-save-compact,
+.habit-clear-compact {
+  min-height: 44px;
+  padding: 0 10px;
+  flex-shrink: 0;
+}
+
+.habit-toggle-btn.habit-toggle-compact {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: var(--radius-sm);
+}
+
+.habit-progress-bar.habit-progress-compact {
+  height: 4px;
+  margin-top: -2px;
+}
+
+.habit-compact-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.habit-days-pills.habit-days-compact {
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.day-pill.day-pill-compact {
+  min-width: 18px;
+  height: 18px;
+  padding: 0;
+  font-size: 9.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.heatmap-30.heatmap-compact {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
+  gap: 2px;
+}
+
+.heatmap-compact .heat-cell {
+  width: 100%;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--bg-surface-subtle);
+}
+
+.heatmap-compact .heat-cell.done {
+  background: var(--habit-color, var(--accent));
+}
+
+.heatmap-compact .heat-cell.rest {
+  opacity: 0.35;
+}
+
+/* Mobile <= 640px: tighter toolbar, quick-add, filters, and bottom FAB clearance */
+@media (max-width: 640px) {
+  .tasks-toolbar-card {
+    padding: 10px;
+  }
+
+  .tasks-quick-add {
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .tasks-filter-bar {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .tasks-filter-bar .segmented {
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .tasks-filter-bar .seg-btn {
+    min-height: 36px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .tasks-filter-bar .select-compact {
+    min-height: 40px;
+    width: 100%;
+  }
+
+  .main-content {
+    padding-bottom: calc(var(--mobile-nav-h) + var(--safe-bottom) + 78px);
+  }
+}
+
+/* Tablet / Landscape >= 768px (HONOR MagicPad 2 friendly 2-column density) */
+@media (min-width: 768px) {
+  .tasks-list-compact {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: start;
+  }
+
+  .habits-full-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .tasks-toolbar-card {
+    max-width: 1080px;
+  }
+
+  .main-content {
+    padding-bottom: max(36px, calc(var(--safe-bottom) + 28px));
+  }
+}
+
+@media (max-width: 899px) and (min-width: 768px) {
+  .main-content {
+    padding-bottom: calc(var(--mobile-nav-h) + var(--safe-bottom) + 78px);
+  }
+}

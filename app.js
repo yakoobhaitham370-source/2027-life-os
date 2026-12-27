@@ -1907,40 +1907,46 @@
     const isMit = !t.completed && Boolean(window.LifeOS.discipline?.isMitPinned(t.id, today));
     const goal = getMandalaGoalLabel(t.mandalaGoalId);
 
+    const hasMeta = Boolean(t.dueDate || t.startTime || t.priority || (t.recurrence && t.recurrence !== 'none') || subtasks.length > 0 || goal);
+
     return `
-      <div class="task-row${t.completed ? ' completed' : ''}${isMit ? ' mit-pinned' : ''}" data-task-id="${escapeHtml(t.id)}">
-        <div class="task-main">
-          <button type="button" class="check-btn${t.completed ? ' checked' : ''}" data-toggle-task="${escapeHtml(t.id)}" aria-label="Toggle task completion">
-            ${t.completed ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}
+      <div class="task-row task-row-compact${t.completed ? ' completed' : ''}${isMit ? ' mit-pinned' : ''}" data-task-id="${escapeHtml(t.id)}">
+        <div class="task-line-top">
+          <button type="button" class="check-btn check-btn-compact${t.completed ? ' checked' : ''}" data-toggle-task="${escapeHtml(t.id)}" aria-label="Toggle task completion">
+            <span class="check-box" aria-hidden="true">
+              ${t.completed ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>' : ''}
+            </span>
           </button>
-          <div class="task-content" data-edit-task="${escapeHtml(t.id)}">
-            <div class="task-title rtl-safe" dir="auto">${escapeHtml(t.title)}</div>
-            <div class="task-meta">
-              ${t.dueDate ? `<span class="chip${isOverdue ? ' overdue' : ''}">${escapeHtml(formatFriendlyDate(t.dueDate))}</span>` : ''}
-              ${t.startTime ? `<span class="chip time">${escapeHtml(formatTime12(t.startTime))}${t.endTime ? '–' + escapeHtml(formatTime12(t.endTime)) : ''}</span>` : ''}
-              ${t.priority ? `<span class="chip priority-${escapeHtml(t.priority)}">${escapeHtml(t.priority.charAt(0).toUpperCase() + t.priority.slice(1))}</span>` : ''}
-              ${t.recurrence && t.recurrence !== 'none' ? `<span class="chip chip-with-icon">${UI_ICONS.repeat}${escapeHtml(t.recurrence)}</span>` : ''}
-              ${subtasks.length > 0 ? `<span class="chip tabular">${doneSub}/${subtasks.length} steps</span>` : ''}
-              ${goal ? `<span class="chip rtl-safe" dir="auto"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
-            </div>
+          <div class="task-title-hit" data-edit-task="${escapeHtml(t.id)}">
+            <div class="task-title rtl-safe bidi-auto" dir="auto">${escapeHtml(t.title)}</div>
           </div>
-          <div class="task-actions">
+          <div class="task-actions task-actions-compact">
             ${!t.completed ? `
-              <button type="button" class="icon-btn sm task-mit-btn${isMit ? ' active' : ''}" data-pin-mit="${escapeHtml(t.id)}" aria-label="${isMit ? 'Unpin MIT' : 'Pin as today MIT'}" title="${isMit ? 'Unpin MIT' : 'Pin as today\'s MIT (max 3)'}">
+              <button type="button" class="icon-btn sm task-action-compact task-mit-btn${isMit ? ' active' : ''}" data-pin-mit="${escapeHtml(t.id)}" aria-label="${isMit ? 'Unpin MIT' : 'Pin as today MIT'}" title="${isMit ? 'Unpin MIT' : 'Pin as today\'s MIT (max 3)'}">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="${isMit ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
               </button>
-              <button type="button" class="icon-btn sm task-focus-btn" data-focus-task="${escapeHtml(t.id)}" aria-label="Start focus timer for ${escapeHtml(t.title)}" title="Start 25m focus session">
+              <button type="button" class="icon-btn sm task-action-compact task-focus-btn" data-focus-task="${escapeHtml(t.id)}" aria-label="Start focus timer for ${escapeHtml(t.title)}" title="Start 25m focus session">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 4 20 12 6 20 6 4"/></svg>
               </button>` : ''}
             ${subtasks.length > 0 ? `
-              <button type="button" class="icon-btn sm" data-expand-task="${escapeHtml(t.id)}" aria-label="Toggle subtasks" title="Toggle subtasks">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${isExpanded ? 180 : 0}deg);transition:transform 0.14s;"><path d="m6 9 6 6 6-6"/></svg>
+              <button type="button" class="icon-btn sm task-action-compact" data-expand-task="${escapeHtml(t.id)}" aria-label="Toggle subtasks" title="Toggle subtasks">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transform:rotate(${isExpanded ? 180 : 0}deg);transition:transform 0.14s;"><path d="m6 9 6 6 6-6"/></svg>
               </button>` : ''}
-            <button type="button" class="icon-btn sm" data-edit-task="${escapeHtml(t.id)}" aria-label="Edit task" title="Edit task">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+            <button type="button" class="icon-btn sm task-action-compact" data-edit-task="${escapeHtml(t.id)}" aria-label="Edit task" title="Edit task">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
             </button>
           </div>
         </div>
+        ${hasMeta ? `
+          <div class="task-line-meta" data-edit-task="${escapeHtml(t.id)}">
+            ${t.dueDate ? `<span class="chip chip-compact${isOverdue ? ' overdue' : ''}">${escapeHtml(formatFriendlyDate(t.dueDate))}</span>` : ''}
+            ${t.startTime ? `<span class="chip chip-compact time tabular">${escapeHtml(formatTime12(t.startTime))}${t.endTime ? '–' + escapeHtml(formatTime12(t.endTime)) : ''}</span>` : ''}
+            ${t.priority ? `<span class="chip chip-compact priority-${escapeHtml(t.priority)}">${escapeHtml(t.priority.charAt(0).toUpperCase() + t.priority.slice(1))}</span>` : ''}
+            ${t.recurrence && t.recurrence !== 'none' ? `<span class="chip chip-compact chip-with-icon">${UI_ICONS.repeat}${escapeHtml(t.recurrence)}</span>` : ''}
+            ${subtasks.length > 0 ? `<span class="chip chip-compact tabular">${doneSub}/${subtasks.length}</span>` : ''}
+            ${goal ? `<span class="chip chip-compact rtl-safe bidi-auto" dir="auto"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
+          </div>
+        ` : ''}
         ${subtasks.length > 0 && isExpanded ? `
           <div class="subtasks-panel">
             ${subtasks.map((st, idx) => `
@@ -1948,7 +1954,7 @@
                 <span class="subtask-check${st.completed ? ' checked' : ''}">
                   ${st.completed ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>' : ''}
                 </span>
-                <span class="rtl-safe" dir="auto">${escapeHtml(st.title)}</span>
+                <span class="rtl-safe bidi-auto" dir="auto">${escapeHtml(st.title)}</span>
               </button>
             `).join('')}
           </div>
@@ -1994,13 +2000,13 @@
         </div>
       </div>
 
-      <div class="card">
-        <form id="tasksQuickAddForm" class="quick-add-bar">
-          <input id="tasksQuickAddInput" type="text" class="input" placeholder="Add a task… (defaults to Today)" maxlength="200" autocomplete="off" />
+      <div class="card tasks-toolbar-card">
+        <form id="tasksQuickAddForm" class="quick-add-bar tasks-quick-add">
+          <input id="tasksQuickAddInput" type="text" class="input rtl-safe bidi-auto" dir="auto" placeholder="Add a task… (defaults to Today)" maxlength="200" autocomplete="off" />
           <button type="submit" class="btn btn-primary">Add</button>
         </form>
 
-        <div class="filter-bar">
+        <div class="filter-bar tasks-filter-bar">
           <div class="segmented" role="tablist">
             ${['today', 'upcoming', 'overdue', 'completed', 'all'].map((f) => `
               <button type="button" class="seg-btn${taskFilter === f ? ' active' : ''}" data-task-filter="${f}">
@@ -2009,7 +2015,7 @@
             `).join('')}
           </div>
           <div class="task-toolbar-right">
-            <select id="taskPrioritySelect" class="select select-compact" style="min-height:36px;padding:0 10px;width:auto;">
+            <select id="taskPrioritySelect" class="select select-compact" style="min-height:40px;padding:0 10px;width:auto;">
               <option value="all"${taskPriorityFilter === 'all' ? ' selected' : ''}>All priorities</option>
               <option value="high"${taskPriorityFilter === 'high' ? ' selected' : ''}>High</option>
               <option value="medium"${taskPriorityFilter === 'medium' ? ' selected' : ''}>Medium</option>
@@ -2018,7 +2024,7 @@
           </div>
         </div>
 
-        <div class="task-list">
+        <div class="task-list tasks-list-compact">
           ${filtered.length > 0
             ? filtered.map((t) => renderTaskRowHtml(t, today)).join('')
             : `<div class="empty-state">

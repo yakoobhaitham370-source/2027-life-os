@@ -17,7 +17,7 @@
   'use strict';
 
   const { store, ui, utils } = window.LifeOS;
-  const { escapeHtml, safeColor, uid, nowIso, toDateStr, addDays, safeJsonArray } = utils;
+  const { escapeHtml, safeColor, uid, nowIso, toDateStr, parseLocalDate, addDays, safeJsonArray } = utils;
 
   const KEYS = {
     Q1: 'lifeos_2027_q1_pins',
@@ -722,6 +722,402 @@
   }
 
   // --------------------------------------------------------------------------
+  // RETROACTIVE HABIT LOGGING & DATE SELECTOR (No Code.gs / schema changes)
+  // --------------------------------------------------------------------------
+  const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+  let selectedHabitDate = null;
+
+  function getTodayBaghdadIso() {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Baghdad',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date());
+      const y = parts.find((p) => p.type === 'year')?.value;
+      const m = parts.find((p) => p.type === 'month')?.value;
+      const d = parts.find((p) => p.type === 'day')?.value;
+      if (y && m && d) return `${y}-${m}-${d}`;
+    } catch {
+      // Fallback to local date if Intl timezone fails
+    }
+    return toDateStr();
+  }
+
+  function getSelectedHabitDate() {
+    const todayIso = getTodayBaghdadIso();
+    if (!selectedHabitDate || !/^\d{4}-\d{2}-\d{2}$/.test(selectedHabitDate) || selectedHabitDate > todayIso) {
+      selectedHabitDate = todayIso;
+    }
+    return selectedHabitDate;
+  }
+
+  function findActiveHabitLog(habitId, dateStr) {
+    const logs = (window.LifeOS.getState().HabitLogs || []);
+    return logs.find((l) => !l.deleted && l.habitId === habitId && l.date === dateStr) || null;
+  }
+
+  function writeRetroHabitLog(habit, dateStr, rawValue) {
+    const isNumeric = habit.type === 'numeric';
+    const target = Math.max(0.01, Number(habit.targetValue) || 1);
+    const cleanVal = isNumeric ? Math.max(0, Math.round((Number(rawValue) || 0) * 100) / 100) : (rawValue ? 1 : 0);
+    const completed = isNumeric ? cleanVal >= target : cleanVal >= 1;
+    const existing = findActiveHabitLog(habit.id, dateStr);
+    const logId = existing ? existing.id : `${habit.id}_${dateStr}`;
+    const stamp = new Date().toISOString();
+
+    store.upsertRecord('HabitLogs', {
+      id: logId,
+      habitId: habit.id,
+      date: dateStr,
+      value: cleanVal,
+      completed,
+      updatedAt: stamp,
+    });
+    if (typeof store.markDirty === 'function') {
+      store.markDirty('HabitLogs', logId);
+    }
+  }
+
+  function clearRetroHabitLog(habit, dateStr) {
+    const existing = findActiveHabitLog(habit.id, dateStr);
+    const logId = existing ? existing.id : `${habit.id}_${dateStr}`;
+    const stamp = new Date().toISOString();
+
+    store.upsertRecord('HabitLogs', {
+      id: logId,
+      habitId: habit.id,
+      date: dateStr,
+      value: 0,
+      completed: false,
+      updatedAt: stamp,
+    });
+    if (typeof store.markDirty === 'function') {
+      store.markDirty('HabitLogs', logId);
+    }
+  }
+
+  function computeHabitStreakActive(habit, todayIso) {
+    const schedule = new Set(store.getHabitScheduleDays(habit));
+    const logMap = new Map();
+    (window.LifeOS.getState().HabitLogs || []).forEach((l) => {
+      if (!l.deleted && l.habitId === habit.id) {
+        logMap.set(l.date, l);
+      }
+    });
+
+    let streak = 0;
+    for (let offset = 0; offset < 366; offset++) {
+      const ds = addDays(todayIso, -offset);
+      const dow = parseLocalDate(ds).getDay();
+      if (!schedule.has(dow)) continue;
+      const log = logMap.get(ds);
+      if (log && log.completed) {
+        streak++;
+      } else if (offset === 0) {
+        continue;
+      } else {
+        break;
+      }
+    }
+    return streak;
+  }
+
+  function formatPillDayLabel(dateStr, todayIso) {
+    if (dateStr === todayIso) return 'Today';
+    if (dateStr === addDays(todayIso, -1)) return 'Yest';
+    const d = parseLocalDate(dateStr);
+    return `${WEEKDAY_SHORT[d.getDay()]} ${d.getDate()}`;
+  }
+
+  function renderRetroHabitCardHtml(h, logDate, todayIso) {
+    const isPastDate = logDate < todayIso;
+    const log = findActiveHabitLog(h.id, logDate);
+    const isNumeric = h.type === 'numeric';
+    const target = Number(h.targetValue) || 1;
+    const val = log ? Number(log.value) || 0 : 0;
+    const done = Boolean(log && log.completed);
+    const hasLoggedValue = Boolean(done || val > 0);
+    const pct = isNumeric ? Math.min(100, Math.round((val / target) * 100)) : (done ? 100 : 0);
+    const sched = store.getHabitScheduleDays(h);
+    const isDateScheduled = store.isHabitScheduledOn(h, logDate);
+    const streak = computeHabitStreakActive(h, todayIso);
+    const isNmt = !isPastDate && isNeverMissTwice(h, todayIso);
+    const color = safeColor(h.color, '#0f766e');
+    const unit = h.unit ? ` ${escapeHtml(h.unit)}` : '';
+    const goal = store.getMandalaGoalLabel(h.mandalaGoalId);
+    const flameIcon = (ui.icons && ui.icons.flame) || '';
+    const checkIcon = (ui.icons && ui.icons.check) || '';
+
+    let cellsHtml = '';
+    for (let i = 29; i >= 0; i--) {
+      const ds = addDays(todayIso, -i);
+      const dLog = findActiveHabitLog(h.id, ds);
+      const scheduled = store.isHabitScheduledOn(h, ds);
+      const isDone = Boolean(dLog && dLog.completed);
+      let cls = '';
+      if (isDone) cls = 'done';
+      else if (!scheduled) cls = 'rest';
+      if (ds === logDate) cls += ' selected-day';
+      cellsHtml += `<div class="heat-cell ${cls}" title="${escapeHtml(ds)}${isDone ? ' • Done' : (scheduled ? ' • Missed' : ' • Rest')}"></div>`;
+    }
+
+    const editLabel = isPastDate ? `Log for ${logDate}` : 'Today';
+
+    return `
+      <div class="card habit-full-card habit-row-compact${isPastDate ? ' habit-retro-card' : ''}" style="--habit-color:${escapeHtml(color)}" data-habit-card="${escapeHtml(h.id)}">
+        <div class="habit-compact-top">
+          <div class="habit-compact-title-wrap">
+            <div class="habit-name habit-name-compact rtl-safe bidi-auto" dir="auto">${escapeHtml(h.title)}</div>
+            <div class="habit-compact-meta tabular">
+              <span>${isNumeric ? `${val}/${target}${unit}` : 'Boolean'}</span>
+              <span class="streak-badge streak-badge-compact tabular">${flameIcon} ${streak}d</span>
+              ${!isDateScheduled ? `<span class="chip chip-compact">Rest</span>` : ''}
+              ${isNmt ? `<span class="nmt-badge">NMT</span>` : ''}
+              ${goal ? `<span class="chip chip-compact rtl-safe bidi-auto" dir="auto"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
+            </div>
+          </div>
+          <button type="button" class="icon-btn sm task-action-compact" data-edit-habit="${escapeHtml(h.id)}" aria-label="Edit habit" title="Edit habit">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+          </button>
+        </div>
+
+        ${isNumeric ? `
+          <div class="habit-compact-controls">
+            <div class="stepper-row stepper-row-compact">
+              <button type="button" class="stepper-btn stepper-btn-compact" data-retro-dec="${escapeHtml(h.id)}" aria-label="Decrease ${escapeHtml(h.title)}">−</button>
+              <input id="hNum_${escapeHtml(h.id)}" type="number" min="0" step="any" inputmode="decimal" class="input habit-num-input habit-num-compact tabular" value="${val}" data-retro-num-input="${escapeHtml(h.id)}" aria-label="Value for ${escapeHtml(h.title)} on ${escapeHtml(logDate)}" />
+              <button type="button" class="stepper-btn stepper-btn-compact" data-retro-inc="${escapeHtml(h.id)}" aria-label="Increase ${escapeHtml(h.title)}">+</button>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm habit-save-compact" data-retro-num-save="${escapeHtml(h.id)}">Save</button>
+            ${hasLoggedValue ? `<button type="button" class="btn btn-ghost btn-sm habit-clear-btn habit-clear-compact" data-retro-clear="${escapeHtml(h.id)}" title="Clear log for ${escapeHtml(logDate)}">Clear</button>` : ''}
+          </div>
+          <div class="habit-progress-bar habit-progress-compact"><div class="habit-progress-fill" style="width:${pct}%"></div></div>
+        ` : `
+          <div class="habit-toggle-row habit-compact-controls">
+            <button type="button" class="habit-toggle-btn habit-toggle-compact${done ? ' done' : ''}" data-retro-toggle="${escapeHtml(h.id)}">
+              ${done ? `${checkIcon} Done${isPastDate ? ` (${escapeHtml(logDate)})` : ''}` : `Mark Done${isPastDate ? ` (${escapeHtml(logDate)})` : ''}`}
+            </button>
+            ${isPastDate && hasLoggedValue ? `<button type="button" class="btn btn-ghost btn-sm habit-clear-btn habit-clear-compact" data-retro-clear="${escapeHtml(h.id)}" aria-label="Clear log for ${escapeHtml(h.title)} on ${escapeHtml(logDate)}">Clear</button>` : ''}
+          </div>
+        `}
+
+        <div class="habit-compact-foot">
+          <div class="habit-days-pills habit-days-compact">
+            ${WEEKDAY_ORDER.map((d) => `<span class="day-pill day-pill-compact${sched.includes(d) ? ' on' : ''}">${WEEKDAY_SHORT[d].charAt(0)}</span>`).join('')}
+          </div>
+          <div class="heatmap-30 heatmap-compact" title="Last 30 days">${cellsHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHabitsViewWithRetro() {
+    const container = document.getElementById('view-habits');
+    if (!container) return;
+
+    const todayIso = getTodayBaghdadIso();
+    const logDate = getSelectedHabitDate();
+    const isPastDate = logDate < todayIso;
+    const yesterdayIso = addDays(todayIso, -1);
+
+    const habits = store.getActive('Habits');
+    const scheduledOnLogDate = habits.filter((h) => store.isHabitScheduledOn(h, logDate));
+    const doneOnLogDate = scheduledOnLogDate.filter((h) => Boolean(findActiveHabitLog(h.id, logDate)?.completed)).length;
+    const streaks = habits.map((h) => computeHabitStreakActive(h, todayIso));
+    const bestStreak = streaks.length > 0 ? Math.max(...streaks) : 0;
+    const nmtCount = habits.filter((h) => isNeverMissTwice(h, todayIso)).length;
+    const flameIcon = (ui.icons && ui.icons.flame) || '';
+
+    // Last 7 days quick pills (oldest -> newest so Today sits on the right)
+    const last7 = [];
+    for (let i = 6; i >= 0; i--) {
+      const ds = addDays(todayIso, -i);
+      const schedCount = habits.filter((h) => store.isHabitScheduledOn(h, ds)).length;
+      const doneCount = habits.filter((h) => store.isHabitScheduledOn(h, ds) && Boolean(findActiveHabitLog(h.id, ds)?.completed)).length;
+      const ratio = schedCount > 0 ? doneCount / schedCount : 0;
+      const dotCls = schedCount === 0 ? '' : (ratio >= 1 ? 'full' : (ratio > 0 ? 'partial' : ''));
+      last7.push({ ds, label: formatPillDayLabel(ds, todayIso), dotCls });
+    }
+
+    container.innerHTML = `
+      <div class="view-header">
+        <div>
+          <h1>Habits</h1>
+          <p class="view-header-sub">Flexible weekly schedules, retroactive backfill &amp; 30-day heatmaps</p>
+        </div>
+        <div class="view-header-actions">
+          <button type="button" class="btn btn-primary" id="newHabitBtn">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            New Habit
+          </button>
+        </div>
+      </div>
+
+      <!-- Retroactive Habit Date Selector Bar -->
+      <section class="habit-date-bar" aria-label="Select habit log date">
+        <div class="habit-date-quick">
+          <button type="button" class="habit-date-pill${logDate === todayIso ? ' active' : ''}" data-habit-date="${todayIso}">Today</button>
+          <button type="button" class="habit-date-pill${logDate === yesterdayIso ? ' active' : ''}" data-habit-date="${yesterdayIso}">Yesterday</button>
+          <div class="habit-date-week-strip" role="group" aria-label="Last 7 days">
+            ${last7.map((d) => `
+              <button type="button" class="habit-day-chip tabular${logDate === d.ds ? ' active' : ''}" data-habit-date="${d.ds}" aria-pressed="${logDate === d.ds ? 'true' : 'false'}" title="${d.ds}">
+                <span>${escapeHtml(d.label)}</span>
+                ${d.dotCls ? `<span class="habit-day-dot ${d.dotCls}" aria-hidden="true"></span>` : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="habit-date-picker-wrap">
+          <label for="habitLogDateInput" class="sr-only">Choose habit log date</label>
+          <input id="habitLogDateInput" type="date" class="input habit-date-input tabular" max="${todayIso}" value="${logDate}" />
+        </div>
+      </section>
+
+      ${isPastDate ? `
+        <div class="habit-backfill-banner" role="status">
+          <div class="habit-backfill-copy">
+            <strong>Logging for <span class="tabular">${escapeHtml(logDate)}</span></strong>
+            <span>Editing a past day — sound and pop animations are muted.</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="habitBackTodayBtn">Back to Today</button>
+        </div>
+      ` : ''}
+
+      ${habits.length > 0 ? `
+        <div class="habits-streak-strip" aria-label="Habit streak summary">
+          <div class="hs-stat">
+            <span class="hs-label">${isPastDate ? escapeHtml(logDate) : 'Today'}</span>
+            <span class="hs-val tabular">${doneOnLogDate}/${scheduledOnLogDate.length}</span>
+          </div>
+          <div class="hs-stat">
+            <span class="hs-label">Best Active Streak</span>
+            <span class="hs-val tabular">${flameIcon} ${bestStreak}d</span>
+          </div>
+          <div class="hs-stat">
+            <span class="hs-label">Rest Days Protected</span>
+            <span class="hs-val tabular">${Math.max(0, habits.length - scheduledOnLogDate.length)}</span>
+          </div>
+          <div class="hs-stat${nmtCount > 0 ? ' hs-warn' : ''}">
+            <span class="hs-label">Don't Miss Twice</span>
+            <span class="hs-val tabular">${nmtCount}</span>
+          </div>
+        </div>
+      ` : ''}
+
+      ${habits.length > 0
+        ? `<div class="habits-full-grid">${habits.map((h) => renderRetroHabitCardHtml(h, logDate, todayIso)).join('')}</div>`
+        : `<div class="card empty-state" style="padding:48px 24px;">
+            <div class="empty-state-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg></div>
+            <h3>No habits tracked yet</h3>
+            <p>Create boolean check-ins or numeric targets (e.g., 8 glasses, 45 mins) with custom rest days that protect your streak.</p>
+            <button type="button" class="btn btn-primary" id="emptyNewHabitBtn">Create First Habit</button>
+          </div>`}
+    `;
+
+    // Date navigation handlers
+    const selectDate = (ds) => {
+      if (!ds || !/^\d{4}-\d{2}-\d{2}$/.test(ds)) return;
+      selectedHabitDate = ds > todayIso ? todayIso : ds;
+      renderHabitsViewWithRetro();
+    };
+
+    container.querySelectorAll('[data-habit-date]').forEach((btn) => {
+      btn.addEventListener('click', () => selectDate(btn.dataset.habitDate));
+    });
+    container.querySelector('#habitLogDateInput')?.addEventListener('change', (e) => {
+      selectDate(e.target.value);
+    });
+    container.querySelector('#habitBackTodayBtn')?.addEventListener('click', () => selectDate(todayIso));
+
+    container.querySelector('#newHabitBtn')?.addEventListener('click', () => ui.openHabitModal());
+    container.querySelector('#emptyNewHabitBtn')?.addEventListener('click', () => ui.openHabitModal());
+
+    const maybeTriggerFx = (habitId, selector, attr) => {
+      // Never play sound or pop animation for retroactive past-date edits
+      if (logDate !== todayIso) return;
+      const fresh = Array.from(container.querySelectorAll(selector))
+        .find((el) => el.getAttribute(attr) === habitId);
+      if (fresh) window.LifeOSCompletionFX?.trigger(fresh, 'habit');
+      else window.LifeOSCompletionFX?.play('habit');
+    };
+
+    container.querySelectorAll('[data-retro-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habitId = btn.dataset.retroToggle;
+        const habit = (window.LifeOS.getState().Habits || []).find((h) => h.id === habitId);
+        if (!habit) return;
+        const existing = findActiveHabitLog(habit.id, logDate);
+        const wasDone = Boolean(existing && existing.completed);
+        writeRetroHabitLog(habit, logDate, !wasDone);
+        if (!wasDone) maybeTriggerFx(habitId, '[data-retro-toggle]', 'data-retro-toggle');
+      });
+    });
+
+    container.querySelectorAll('[data-retro-inc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habitId = btn.dataset.retroInc;
+        const habit = (window.LifeOS.getState().Habits || []).find((h) => h.id === habitId);
+        if (!habit) return;
+        const existing = findActiveHabitLog(habit.id, logDate);
+        const wasDone = Boolean(existing && existing.completed);
+        const cur = existing ? Number(existing.value) || 0 : 0;
+        const target = Number(habit.targetValue) || 1;
+        const step = target < 3 ? 0.5 : 1;
+        const nextVal = Math.round((cur + step) * 100) / 100;
+        writeRetroHabitLog(habit, logDate, nextVal);
+        if (!wasDone && nextVal >= target) maybeTriggerFx(habitId, '[data-retro-inc]', 'data-retro-inc');
+      });
+    });
+
+    container.querySelectorAll('[data-retro-dec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habitId = btn.dataset.retroDec;
+        const habit = (window.LifeOS.getState().Habits || []).find((h) => h.id === habitId);
+        if (!habit) return;
+        const existing = findActiveHabitLog(habit.id, logDate);
+        const cur = existing ? Number(existing.value) || 0 : 0;
+        const step = Number(habit.targetValue) < 3 ? 0.5 : 1;
+        writeRetroHabitLog(habit, logDate, Math.max(0, Math.round((cur - step) * 100) / 100));
+      });
+    });
+
+    container.querySelectorAll('[data-retro-num-save]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habitId = btn.dataset.retroNumSave;
+        const habit = (window.LifeOS.getState().Habits || []).find((h) => h.id === habitId);
+        if (!habit) return;
+        const input = container.querySelector(`[data-retro-num-input="${CSS.escape(habitId)}"]`);
+        const nextVal = Math.max(0, Number(input?.value) || 0);
+        const existing = findActiveHabitLog(habit.id, logDate);
+        const wasDone = Boolean(existing && existing.completed);
+        const target = Number(habit.targetValue) || 1;
+        writeRetroHabitLog(habit, logDate, nextVal);
+        if (!wasDone && nextVal >= target) maybeTriggerFx(habitId, '[data-retro-num-save]', 'data-retro-num-save');
+        ui.toast(`Saved ${habit.title} for ${logDate}`, 'success', 2000);
+      });
+    });
+
+    container.querySelectorAll('[data-retro-clear]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habitId = btn.dataset.retroClear;
+        const habit = (window.LifeOS.getState().Habits || []).find((h) => h.id === habitId);
+        if (!habit) return;
+        clearRetroHabitLog(habit, logDate);
+        ui.toast(`Cleared log for ${logDate}`, 'default', 2200);
+      });
+    });
+
+    container.querySelectorAll('[data-edit-habit]').forEach((el) => {
+      el.addEventListener('click', () => ui.openHabitModal(el.dataset.editHabit));
+    });
+  }
+
+  ui.registerViewRenderer('habits', renderHabitsViewWithRetro);
+
+  // --------------------------------------------------------------------------
   // PUBLIC API
   // --------------------------------------------------------------------------
   window.LifeOS.discipline = {
@@ -736,10 +1132,21 @@
     getMvdForDate,
     isDayClosed,
     openShutdownModal,
+    getSelectedHabitDate,
+    setSelectedHabitDate: (ds) => {
+      const todayIso = getTodayBaghdadIso();
+      if (ds && /^\d{4}-\d{2}-\d{2}$/.test(ds)) {
+        selectedHabitDate = ds > todayIso ? todayIso : ds;
+        renderHabitsViewWithRetro();
+      }
+    },
+    writeRetroHabitLog,
+    clearRetroHabitLog,
   };
 
   // Re-render current view once Discipline Mode finishes loading so Today
-  // picks up the Q1 strip, MIT pins, Close Day button, and NMT badges immediately.
+  // picks up the Q1 strip, MIT pins, Close Day button, and NMT badges immediately,
+  // and Habits picks up the retroactive date selector immediately.
   if (typeof ui.renderCurrentView === 'function') {
     ui.renderCurrentView();
   }

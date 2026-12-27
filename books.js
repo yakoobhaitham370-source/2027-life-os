@@ -58,7 +58,9 @@
   function renderStarsText(rating) {
     const r = Math.min(5, Math.max(0, Math.round(Number(rating) || 0)));
     if (r === 0) return '';
-    return '★'.repeat(r) + '☆'.repeat(5 - r);
+    const filled = (ui.icons && ui.icons.starFilled) || '';
+    const outline = (ui.icons && ui.icons.starOutline) || '';
+    return filled.repeat(r) + outline.repeat(5 - r);
   }
 
   function getFirstOpenWeek(books) {
@@ -246,13 +248,13 @@
           <button type="button" class="bk-week-cell ${meta.cls}${isCurrent ? ' current' : ''}" data-bk-edit="${escapeHtml(primary.id)}" title="${padWeek(w)} — ${escapeHtml(primary.title)}${primary.author ? ' by ' + escapeHtml(primary.author) : ''}">
             <div class="bk-week-top">
               <span class="bk-week-num tabular">${padWeek(w)}</span>
-              ${extra > 0 ? `<span class="bk-week-extra tabular">+${extra}</span>` : (pColor ? `<span class="chip-dot" style="background:${meta.cls === 'finished' ? '#FFFFFF' : escapeHtml(pColor)};"></span>` : '')}
+              ${extra > 0 ? `<span class="bk-week-extra tabular">+${extra}</span>` : (pColor ? `<span class="chip-dot" style="background:${meta.cls === 'finished' ? 'var(--on-accent)' : escapeHtml(pColor)};"></span>` : '')}
             </div>
-            <span class="bk-week-title">${escapeHtml(primary.title || 'Untitled')}</span>
+            <span class="bk-week-title rtl-safe" dir="auto">${escapeHtml(primary.title || 'Untitled')}</span>
             ${primary.status === 'reading' && Number(primary.totalPages) > 0
               ? `<span class="bk-week-meta tabular">${Math.min(100, Math.round(((Number(primary.currentPage) || 0) / Number(primary.totalPages)) * 100))}%</span>`
               : (primary.status === 'finished' && Number(primary.rating) > 0
-                ? `<span class="bk-week-meta tabular">${'★'.repeat(Number(primary.rating))}</span>`
+                ? `<span class="bk-week-meta tabular" aria-label="Rated ${Number(primary.rating)} out of 5">${Number(primary.rating)}/5</span>`
                 : '')}
           </button>
         `;
@@ -326,8 +328,8 @@
                     <span class="chip tabular">${weekLabel}</span>
                     <span class="bk-status-chip ${meta.cls}">${escapeHtml(meta.label)}</span>
                   </div>
-                  <h3 class="bk-card-title" data-bk-edit="${escapeHtml(b.id)}">${escapeHtml(b.title || 'Untitled Book')}</h3>
-                  ${b.author ? `<p class="bk-card-author">${escapeHtml(b.author)}</p>` : ''}
+                  <h3 class="bk-card-title rtl-safe" dir="auto" data-bk-edit="${escapeHtml(b.id)}">${escapeHtml(b.title || 'Untitled Book')}</h3>
+                  ${b.author ? `<p class="bk-card-author rtl-safe" dir="auto">${escapeHtml(b.author)}</p>` : ''}
                   ${Number(b.rating) > 0 ? `<div class="bk-stars" aria-label="Rated ${b.rating} out of 5">${renderStarsText(b.rating)}</div>` : ''}
                   <div class="bk-meta-row">
                     ${p ? `<span class="chip"><span class="chip-dot" style="background:${escapeHtml(color)}"></span>${escapeHtml(p.title)}</span>` : ''}
@@ -529,7 +531,7 @@
             <div class="field">
               <label>Rating (1–5)</label>
               <div id="bkRatingPicker" class="bk-rating-picker">
-                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="bk-star-btn" data-bk-rate="${n}" aria-label="${n} star${n === 1 ? '' : 's'}">★</button>`).join('')}
+                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="bk-star-btn" data-bk-rate="${n}" aria-label="${n} star${n === 1 ? '' : 's'}">${(ui.icons && ui.icons.starFilled) || ''}</button>`).join('')}
               </div>
             </div>
           </div>

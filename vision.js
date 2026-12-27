@@ -144,8 +144,8 @@
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
                   </button>
                 </div>
-                ${c.title ? `<h3 class="vb-card-title">${escapeHtml(c.title)}</h3>` : ''}
-                ${c.affirmation ? `<p class="vb-card-affirmation">“${escapeHtml(c.affirmation)}”</p>` : ''}
+                ${c.title ? `<h3 class="vb-card-title rtl-safe" dir="auto">${escapeHtml(c.title)}</h3>` : ''}
+                ${c.affirmation ? `<p class="vb-card-affirmation rtl-safe" dir="auto">“${escapeHtml(c.affirmation)}”</p>` : ''}
                 ${c.targetDate ? `<div class="vb-card-date tabular">Target: ${escapeHtml(formatFriendlyDate(c.targetDate))}</div>` : ''}
               </div>
             </article>
@@ -173,7 +173,7 @@
         <div class="vb-canvas" id="vbCanvas" style="height:${maxBottom}px;">
           ${sorted.map((c, idx) => {
             const p = getPillarByIndex(c.pillarIndex);
-            const color = safeColor(p && p.color, '#6366F1');
+            const color = safeColor(p && p.color, '#0f766e');
             const img = safeImg(c.imageUrl);
             const def = getDefaultCanvasPosition(idx);
             const x = c.x !== '' && c.x !== undefined ? Number(c.x) : def.x;
@@ -185,18 +185,18 @@
             return `
               <div class="vb-canvas-card" data-canvas-id="${escapeHtml(c.id)}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;z-index:${z};--vb-color:${escapeHtml(color)};">
                 <div class="vb-drag-handle" data-drag-handle="${escapeHtml(c.id)}">
-                  <span class="vb-drag-title">${p ? `<span class="chip-dot" style="background:${escapeHtml(color)}"></span>` : ''}${escapeHtml(c.title || (p ? p.title : 'Vision'))}</span>
+                  <span class="vb-drag-title rtl-safe" dir="auto">${p ? `<span class="chip-dot" style="background:${escapeHtml(color)}"></span>` : ''}${escapeHtml(c.title || (p ? p.title : 'Vision'))}</span>
                   <div class="vb-canvas-tools">
                     <button type="button" class="vb-tool-btn" data-vb-front="${escapeHtml(c.id)}" title="Bring to front" aria-label="Bring to front">↑</button>
                     <button type="button" class="vb-tool-btn" data-vb-back="${escapeHtml(c.id)}" title="Send to back" aria-label="Send to back">↓</button>
-                    <button type="button" class="vb-tool-btn" data-vb-edit="${escapeHtml(c.id)}" title="Edit" aria-label="Edit card">✎</button>
+                    <button type="button" class="vb-tool-btn" data-vb-edit="${escapeHtml(c.id)}" title="Edit" aria-label="Edit card">${(ui.icons && ui.icons.edit) || ''}</button>
                   </div>
                 </div>
                 <div class="vb-canvas-content">
                   ${img ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(c.title || 'Vision')}" draggable="false" data-vb-img-fallback />` : ''}
                   ${(c.affirmation || c.targetDate) ? `
                     <div class="vb-canvas-caption">
-                      ${c.affirmation ? `<p>“${escapeHtml(c.affirmation)}”</p>` : ''}
+                      ${c.affirmation ? `<p class="rtl-safe" dir="auto">“${escapeHtml(c.affirmation)}”</p>` : ''}
                       ${c.targetDate ? `<span class="tabular">${escapeHtml(formatFriendlyDate(c.targetDate))}</span>` : ''}
                     </div>
                   ` : ''}

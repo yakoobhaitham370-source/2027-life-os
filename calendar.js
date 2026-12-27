@@ -227,7 +227,7 @@
             </span>
           </div>
           <div class="cal-day-pills">
-            ${shown.map((p) => `<span class="cal-mini-pill ${p.cls}">${escapeHtml(p.label)}</span>`).join('')}
+            ${shown.map((p) => `<span class="cal-mini-pill rtl-safe ${p.cls}" dir="auto">${escapeHtml(p.label)}</span>`).join('')}
             ${extra > 0 ? `<span class="cal-mini-more tabular">+${extra} more</span>` : ''}
           </div>
         </button>
@@ -281,7 +281,7 @@
               ? items.map((it) => `
                 <button type="button" class="cal-week-item ${it.kind}" ${it.kind === 'task' ? `data-cal-edit-task="${escapeHtml(it.id)}"` : `data-cal-edit-event="${escapeHtml(it.id)}"`}>
                   ${it.time ? `<span class="cal-week-time tabular">${escapeHtml(formatTime12(it.time))}</span>` : '<span class="cal-week-time">All day</span>'}
-                  <span class="cal-week-title" style="${it.done ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(it.title)}</span>
+                  <span class="cal-week-title rtl-safe" dir="auto" style="${it.done ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(it.title)}</span>
                 </button>
               `).join('')
               : '<span class="cal-week-empty">—</span>'}

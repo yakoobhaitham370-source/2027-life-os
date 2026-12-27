@@ -40,6 +40,13 @@
   status = 404
   force = true
 
+# Do not serve internal design system documentation publicly
+[[redirects]]
+  from = "/design-system/*"
+  to = "/index.html"
+  status = 404
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

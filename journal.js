@@ -14,21 +14,9 @@
   const { store, sync, ui, utils } = window.LifeOS;
   const { escapeHtml, toDateStr, addDays, parseLocalDate, safeJsonArray } = utils;
 
-  const MOODS = [
-    { value: 1, emoji: '😣', label: 'Rough' },
-    { value: 2, emoji: '😕', label: 'Low' },
-    { value: 3, emoji: '😐', label: 'Okay' },
-    { value: 4, emoji: '🙂', label: 'Good' },
-    { value: 5, emoji: '😄', label: 'Great' },
-  ];
-
-  const ENERGIES = [
-    { value: 1, emoji: '🪫', label: 'Drained' },
-    { value: 2, emoji: '😴', label: 'Tired' },
-    { value: 3, emoji: '⚡', label: 'Steady' },
-    { value: 4, emoji: '🔋', label: 'Strong' },
-    { value: 5, emoji: '🚀', label: 'Peak' },
-  ];
+  const MOODS = ui.moods || [];
+  const ENERGIES = ui.energies || [];
+  const CAMERA_ICON = (ui.icons && ui.icons.camera) || '';
 
   // --------------------------------------------------------------------------
   // SHARED CLIENT-SIDE IMAGE COMPRESSOR & DRIVE UPLOADER
@@ -275,9 +263,9 @@
                 <label>Mood (1–5)</label>
                 <div class="rating-pills" id="jMoodPicker">
                   ${MOODS.map((m) => `
-                    <button type="button" class="rating-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-j-mood="${m.value}" title="${m.label}">
-                      ${m.emoji}
-                      <span>${m.value}</span>
+                    <button type="button" class="rating-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-j-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)">
+                      ${m.icon}
+                      <span class="tabular">${m.value}</span>
                     </button>
                   `).join('')}
                 </div>
@@ -286,9 +274,9 @@
                 <label>Energy (1–5)</label>
                 <div class="rating-pills" id="jEnergyPicker">
                   ${ENERGIES.map((en) => `
-                    <button type="button" class="rating-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-j-energy="${en.value}" title="${en.label}">
-                      ${en.emoji}
-                      <span>${en.value}</span>
+                    <button type="button" class="rating-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-j-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)">
+                      ${en.icon}
+                      <span class="tabular">${en.value}</span>
                     </button>
                   `).join('')}
                 </div>
@@ -370,7 +358,7 @@
             <div class="field-row" style="gap:8px;">
               <select id="jMoodFilter" class="select select-compact" style="min-height:38px;padding:0 10px;">
                 <option value="all"${moodFilter === 'all' ? ' selected' : ''}>All moods</option>
-                ${MOODS.map((m) => `<option value="${m.value}"${String(moodFilter) === String(m.value) ? ' selected' : ''}>${m.emoji} ${m.label} (${m.value})</option>`).join('')}
+                ${MOODS.map((m) => `<option value="${m.value}"${String(moodFilter) === String(m.value) ? ' selected' : ''}>${m.label} (${m.value}/5)</option>`).join('')}
               </select>
               <select id="jTagFilter" class="select select-compact" style="min-height:38px;padding:0 10px;">
                 <option value="all"${tagFilter === 'all' ? ' selected' : ''}>All tags</option>
@@ -391,9 +379,9 @@
                     <div class="j-entry-top" dir="ltr">
                       <span class="j-entry-date tabular rtl-safe" dir="ltr">${escapeHtml(e.date)}</span>
                       <span class="j-entry-badges rtl-safe" dir="ltr">
-                        ${e.photoDriveUrl ? '<span title="Has photo">📷</span>' : ''}
-                        ${moodObj ? `<span title="Mood ${moodObj.value}/5">${moodObj.emoji}</span>` : ''}
-                        ${energyObj ? `<span title="Energy ${energyObj.value}/5">${energyObj.emoji}</span>` : ''}
+                        ${e.photoDriveUrl ? `<span title="Has photo" aria-label="Has photo">${CAMERA_ICON}</span>` : ''}
+                        ${moodObj ? `<span title="Mood ${moodObj.value}/5" aria-label="Mood ${moodObj.label}">${moodObj.icon}</span>` : ''}
+                        ${energyObj ? `<span title="Energy ${energyObj.value}/5" aria-label="Energy ${energyObj.label}">${energyObj.icon}</span>` : ''}
                       </span>
                     </div>
                     ${preview ? `<div class="j-entry-preview rtl-safe" dir="auto">${escapeHtml(preview)}${preview.length >= 110 ? '…' : ''}</div>` : ''}

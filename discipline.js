@@ -29,21 +29,11 @@
   const MAX_Q1_GOALS = 3;
   const MAX_MITS = 3;
 
-  const MOODS = [
-    { value: 1, emoji: '😣', label: 'Rough' },
-    { value: 2, emoji: '😕', label: 'Low' },
-    { value: 3, emoji: '😐', label: 'Okay' },
-    { value: 4, emoji: '🙂', label: 'Good' },
-    { value: 5, emoji: '😄', label: 'Great' },
-  ];
-
-  const ENERGIES = [
-    { value: 1, emoji: '🪫', label: 'Drained' },
-    { value: 2, emoji: '😴', label: 'Tired' },
-    { value: 3, emoji: '⚡', label: 'Steady' },
-    { value: 4, emoji: '🔋', label: 'Strong' },
-    { value: 5, emoji: '🚀', label: 'Peak' },
-  ];
+  const MOODS = ui.moods || [];
+  const ENERGIES = ui.energies || [];
+  const CHECK_ICON = (ui.icons && ui.icons.check) || '';
+  const STAR_FILLED_ICON = (ui.icons && ui.icons.starFilled) || '';
+  const STAR_OUTLINE_ICON = (ui.icons && ui.icons.starOutline) || '';
 
   // --------------------------------------------------------------------------
   // STORAGE HELPERS
@@ -244,8 +234,8 @@
               const pct = Math.min(100, Math.max(0, Number(opt.progressPct) || 0));
               return `
                 <button type="button" class="q1-option-btn${selected ? ' selected' : ''}" data-q1-pick="${escapeHtml(opt.cellId)}">
-                  <span class="q1-option-check">${selected ? '✓' : ''}</span>
-                  <span class="q1-option-title">${escapeHtml(opt.title)}</span>
+                  <span class="q1-option-check">${selected ? CHECK_ICON : ''}</span>
+                  <span class="q1-option-title rtl-safe" dir="auto">${escapeHtml(opt.title)}</span>
                   <span class="q1-option-pct tabular">${pct}%</span>
                 </button>
               `;
@@ -258,7 +248,7 @@
     body.innerHTML = `
       <div class="field">
         <label for="q1LabelInput">Sprint Label</label>
-        <input id="q1LabelInput" type="text" class="input" maxlength="60" value="${escapeHtml(current.label)}" placeholder="Q1 2027 · Jan–Mar" />
+        <input id="q1LabelInput" type="text" class="input rtl-safe" dir="auto" maxlength="60" value="${escapeHtml(current.label)}" placeholder="Q1 2027 · Jan–Mar" />
       </div>
       <p class="field-hint">Select up to <strong>3</strong> non-negotiable goals from your Mandala Chart. Live progress rolls up automatically from linked tasks and habits.</p>
       <div class="q1-picker-list">${groupsHtml}</div>
@@ -272,7 +262,7 @@
         if (draftIds.includes(id)) {
           draftIds = draftIds.filter((x) => x !== id);
           btn.classList.remove('selected');
-          btn.querySelector('.q1-option-check').textContent = '';
+          btn.querySelector('.q1-option-check').innerHTML = '';
         } else {
           if (draftIds.length >= MAX_Q1_GOALS) {
             ui.toast(`Max ${MAX_Q1_GOALS} Q1 goals — unselect one first`, 'default', 2600);
@@ -280,7 +270,7 @@
           }
           draftIds.push(id);
           btn.classList.add('selected');
-          btn.querySelector('.q1-option-check').textContent = '✓';
+          btn.querySelector('.q1-option-check').innerHTML = CHECK_ICON;
         }
         updateCount();
       });
@@ -503,8 +493,8 @@
                   const pinned = tomorrowMits.includes(t.id);
                   return `
                     <button type="button" class="shutdown-task-row clickable${pinned ? ' pinned' : ''}" data-sd-mit="${escapeHtml(t.id)}">
-                      <span class="sd-star${pinned ? ' active' : ''}" aria-hidden="true">${pinned ? '★' : '☆'}</span>
-                      <span class="shutdown-task-title">${escapeHtml(t.title)}</span>
+                      <span class="sd-star${pinned ? ' active' : ''}" aria-hidden="true">${pinned ? STAR_FILLED_ICON : STAR_OUTLINE_ICON}</span>
+                      <span class="shutdown-task-title rtl-safe" dir="auto">${escapeHtml(t.title)}</span>
                       <span class="shutdown-mit-tag">${pinned ? 'MIT' : 'Pin'}</span>
                     </button>
                   `;
@@ -525,9 +515,9 @@
               <label>Mood</label>
               <div class="rating-pills">
                 ${MOODS.map((m) => `
-                  <button type="button" class="rating-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-sd-mood="${m.value}" title="${m.label}">
-                    ${m.emoji}
-                    <span>${m.value}</span>
+                  <button type="button" class="rating-btn${Number(draftMood) === m.value ? ' selected' : ''}" data-sd-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)">
+                    ${m.icon}
+                    <span class="tabular">${m.value}</span>
                   </button>
                 `).join('')}
               </div>
@@ -536,9 +526,9 @@
               <label>Energy</label>
               <div class="rating-pills">
                 ${ENERGIES.map((en) => `
-                  <button type="button" class="rating-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-sd-energy="${en.value}" title="${en.label}">
-                    ${en.emoji}
-                    <span>${en.value}</span>
+                  <button type="button" class="rating-btn${Number(draftEnergy) === en.value ? ' selected' : ''}" data-sd-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)">
+                    ${en.icon}
+                    <span class="tabular">${en.value}</span>
                   </button>
                 `).join('')}
               </div>

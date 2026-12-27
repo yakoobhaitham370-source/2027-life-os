@@ -299,11 +299,11 @@
         const pIdx = RING_SLOTS.indexOf(s);
         const p = getPillar(pIdx);
         if (!p) continue;
-        const color = safeColor(p.color, '#6366F1');
+        const color = safeColor(p.color, '#0f766e');
         cells += `
           <button type="button" class="m-cell m-pillar" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(color)};--m-tint:${hexToRgba(color, 0.14)}">
             <span class="m-pillar-icon">${iconSvg(p.icon, 14)}</span>
-            <span class="m-cell-title">${escapeHtml(p.title)}</span>
+            <span class="m-cell-title rtl-safe" dir="auto">${escapeHtml(p.title)}</span>
             <span class="m-cell-pct tabular">${Number(p.progressPct) || 0}%</span>
             <span class="m-bar"><span style="width:${Number(p.progressPct) || 0}%"></span></span>
           </button>
@@ -315,14 +315,14 @@
 
   function renderPillarMacroBlockHtml(pIdx) {
     const p = getPillar(pIdx);
-    const pColor = safeColor(p && p.color, '#6366F1');
+    const pColor = safeColor(p && p.color, '#0f766e');
     let cells = '';
     for (let s = 0; s < 9; s++) {
       if (s === 4) {
         cells += `
           <button type="button" class="m-cell m-pillar-mirror" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.18)}">
             <span class="m-pillar-icon">${iconSvg(p.icon, 13)}</span>
-            <span class="m-cell-title">${escapeHtml(p.title)}</span>
+            <span class="m-cell-title rtl-safe" dir="auto">${escapeHtml(p.title)}</span>
             <span class="m-cell-pct tabular">${Number(p.progressPct) || 0}%</span>
           </button>
         `;
@@ -337,7 +337,7 @@
 
         cells += `
           <button type="button" class="m-cell m-goal${hasTitle ? ' filled' : ''}${pct >= 100 ? ' done' : ''}" data-open-cell="${escapeHtml(g.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.08)}">
-            <span class="m-cell-title">${hasTitle ? escapeHtml(g.title) : `<span class="m-empty-plus">+</span>`}</span>
+            <span class="m-cell-title rtl-safe" dir="auto">${hasTitle ? escapeHtml(g.title) : `<span class="m-empty-plus">+</span>`}</span>
             ${(hasTitle || linkTotal > 0 || pct > 0) ? `
               <span class="m-goal-foot">
                 ${linkTotal > 0 ? `<span class="m-link-dot tabular">${linkTotal}</span>` : '<span></span>'}
@@ -358,11 +358,11 @@
       let cells = '';
       for (let s = 0; s < 9; s++) {
         if (s === 4) {
-          const cColor = safeColor(center.color, '#6366F1');
+          const cColor = safeColor(center.color, '#0f766e');
           cells += `
             <button type="button" class="m-focus-cell m-focus-center" data-open-cell="center" style="--m-color:${escapeHtml(cColor)}">
               <span class="m-center-icon">${iconSvg(center.icon || 'compass', 22)}</span>
-              <span class="m-focus-title">${escapeHtml(center.title || '2027: My Best Year Yet')}</span>
+              <span class="m-focus-title rtl-safe" dir="auto">${escapeHtml(center.title || '2027: My Best Year Yet')}</span>
               <span class="m-focus-meta tabular">${Number(center.progressPct) || 0}% overall</span>
             </button>
           `;
@@ -370,12 +370,12 @@
           const pIdx = RING_SLOTS.indexOf(s);
           const p = getPillar(pIdx);
           if (!p) continue;
-          const color = safeColor(p.color, '#6366F1');
+          const color = safeColor(p.color, '#0f766e');
           const definedCount = window.LifeOS.getState().Mandala.filter((c) => c.type === 'goal' && Number(c.pillarIndex) === pIdx && c.title && c.title.trim()).length;
           cells += `
             <button type="button" class="m-focus-cell m-focus-pillar" data-zoom-pillar="${pIdx}" style="--m-color:${escapeHtml(color)};--m-tint:${hexToRgba(color, 0.14)}">
               <span class="m-focus-icon-badge" style="background:${hexToRgba(color, 0.2)};color:${escapeHtml(color)}">${iconSvg(p.icon, 20)}</span>
-              <span class="m-focus-title">${escapeHtml(p.title)}</span>
+              <span class="m-focus-title rtl-safe" dir="auto">${escapeHtml(p.title)}</span>
               <span class="m-focus-meta tabular">${definedCount}/8 goals • ${Number(p.progressPct) || 0}%</span>
               <span class="m-bar"><span style="width:${Number(p.progressPct) || 0}%"></span></span>
             </button>
@@ -392,14 +392,14 @@
 
     // Zoomed Pillar 3x3: mirrored pillar center + 8 goals
     const p = getPillar(zoomedPillar);
-    const pColor = safeColor(p && p.color, '#6366F1');
+    const pColor = safeColor(p && p.color, '#0f766e');
     let cells = '';
     for (let s = 0; s < 9; s++) {
       if (s === 4) {
         cells += `
           <button type="button" class="m-focus-cell m-focus-center" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(pColor)};background:${hexToRgba(pColor, 0.16)};border-color:${hexToRgba(pColor, 0.45)}">
-            <span class="m-focus-icon-badge" style="background:${escapeHtml(pColor)};color:#fff">${iconSvg(p.icon, 20)}</span>
-            <span class="m-focus-title" style="color:var(--text-primary)">${escapeHtml(p.title)}</span>
+            <span class="m-focus-icon-badge" style="background:${escapeHtml(pColor)};color:var(--on-danger)">${iconSvg(p.icon, 20)}</span>
+            <span class="m-focus-title rtl-safe" dir="auto" style="color:var(--text-primary)">${escapeHtml(p.title)}</span>
             <span class="m-focus-meta tabular" style="color:var(--text-secondary)">${Number(p.progressPct) || 0}% • Edit pillar</span>
           </button>
         `;
@@ -414,7 +414,7 @@
         cells += `
           <button type="button" class="m-focus-cell m-focus-goal${hasTitle ? ' filled' : ''}" data-open-cell="${escapeHtml(g.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.08)}">
             <span class="m-focus-goal-num tabular">Goal ${gIdx + 1}</span>
-            <span class="m-focus-title">${hasTitle ? escapeHtml(g.title) : '<span style="color:var(--text-subtle);font-weight:500;">+ Add goal</span>'}</span>
+            <span class="m-focus-title rtl-safe" dir="auto">${hasTitle ? escapeHtml(g.title) : '<span style="color:var(--text-subtle);font-weight:500;">+ Add goal</span>'}</span>
             <span class="m-focus-meta tabular">${linkTotal > 0 ? `${linkTotal} linked • ` : ''}${pct}%</span>
             <span class="m-bar"><span style="width:${pct}%"></span></span>
           </button>

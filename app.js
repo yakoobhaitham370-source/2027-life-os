@@ -51,7 +51,7 @@
     { title: 'Phone',    icon: 'smartphone', color: '#94A3B8' },
   ];
 
-  const HABIT_COLORS = DEFAULT_PILLARS.map((p) => p.color).concat(['#6366F1', '#10B981', '#EF4444']);
+  const HABIT_COLORS = DEFAULT_PILLARS.map((p) => p.color).concat(['#0f766e', '#0369a1', '#b91c1c']);
   const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Mon..Sun
   const VIEW_TITLES = {
@@ -66,20 +66,30 @@
     review: 'Review',
   };
 
+  const UI_ICONS = {
+    flame: '<svg class="ui-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>',
+    repeat: '<svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
+    camera: '<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
+    check: '<svg class="ui-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+    edit: '<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
+    starFilled: '<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+    starOutline: '<svg class="ui-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  };
+
   const MOODS = [
-    { value: 1, emoji: '😣', label: 'Rough' },
-    { value: 2, emoji: '😕', label: 'Low' },
-    { value: 3, emoji: '😐', label: 'Okay' },
-    { value: 4, emoji: '🙂', label: 'Good' },
-    { value: 5, emoji: '😄', label: 'Great' },
+    { value: 1, label: 'Rough', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><path d="m8 9 2 1-2 1"/><path d="m16 9-2 1 2 1"/></svg>' },
+    { value: 2, label: 'Low', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>' },
+    { value: 3, label: 'Okay', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="8" y1="15" x2="16" y2="15"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>' },
+    { value: 4, label: 'Good', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>' },
+    { value: 5, label: 'Great', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 3 4 3 4-3 4-3"/><path d="M8 9.5s.5-1 1.5-1 1.5 1 1.5 1"/><path d="M13 9.5s.5-1 1.5-1 1.5 1 1.5 1"/></svg>' },
   ];
 
   const ENERGIES = [
-    { value: 1, emoji: '🪫', label: 'Drained' },
-    { value: 2, emoji: '😴', label: 'Tired' },
-    { value: 3, emoji: '⚡', label: 'Steady' },
-    { value: 4, emoji: '🔋', label: 'Strong' },
-    { value: 5, emoji: '🚀', label: 'Peak' },
+    { value: 1, label: 'Drained', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/></svg>' },
+    { value: 2, label: 'Tired', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/><line x1="6" y1="11" x2="6" y2="13"/></svg>' },
+    { value: 3, label: 'Steady', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/><line x1="6" y1="11" x2="6" y2="13"/><line x1="10" y1="11" x2="10" y2="13"/></svg>' },
+    { value: 4, label: 'Strong', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/><line x1="6" y1="11" x2="6" y2="13"/><line x1="10" y1="11" x2="10" y2="13"/><line x1="14" y1="11" x2="14" y2="13"/></svg>' },
+    { value: 5, label: 'Peak', icon: '<svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' },
   ];
 
   const PRIORITY_RANK = { high: 0, medium: 1, low: 2 };
@@ -96,7 +106,7 @@
       .replace(/'/g, '&#39;');
   }
 
-  function safeColor(color, fallback = '#6366F1') {
+  function safeColor(color, fallback = '#0f766e') {
     const s = String(color || '').trim();
     return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : fallback;
   }
@@ -224,7 +234,7 @@
         type: 'center',
         title: '2027: My Best Year Yet',
         icon: 'compass',
-        color: '#6366F1',
+        color: '#0f766e',
         targetValue: '',
         currentValue: '',
         progressPct: 0,
@@ -790,7 +800,7 @@
     return {
       title: label,
       pillarTitle: pillar ? pillar.title : '',
-      color: safeColor(cell.color || (pillar && pillar.color), '#6366F1'),
+      color: safeColor(cell.color || (pillar && pillar.color), '#0f766e'),
     };
   }
 
@@ -859,7 +869,7 @@
   }
 
   const THEME_ORDER = ['light', 'dark', 'sepia'];
-  const THEME_META_COLOR = { light: '#FAFAFA', dark: '#09090B', sepia: '#F5EFE6' };
+  const THEME_META_COLOR = { light: '#eef2ef', dark: '#0d1312', sepia: '#ebe2d2' };
   const THEME_LABELS = { light: 'Theme: Light', dark: 'Theme: Dark', sepia: 'Theme: Sepia' };
   const THEME_ICON_PATHS = {
     light: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2m-14.07 7.07-1.41 1.41m14.14-14.14-1.41 1.41"/>',
@@ -895,6 +905,11 @@
     const icon = THEME_ICON_PATHS[safe];
     document.querySelectorAll('[data-theme-label]').forEach((el) => { el.textContent = label; });
     document.querySelectorAll('[data-theme-icon]').forEach((svg) => { svg.innerHTML = icon; });
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+      const isSelected = btn.getAttribute('data-theme-choice') === safe;
+      btn.classList.toggle('active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    });
     const heroBtn = document.getElementById('heroThemeBtn');
     if (heroBtn) heroBtn.setAttribute('title', `${label} — click to cycle`);
   }
@@ -1604,7 +1619,7 @@
                     <div class="timeline-time">${item.startTime ? escapeHtml(formatTime12(item.startTime)) : 'All day'}</div>
                     <div class="timeline-bar ${escapeHtml(item.kind)}"></div>
                     <div class="timeline-body">
-                      <div class="timeline-title" style="${item.completed ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(item.title)}</div>
+                      <div class="timeline-title rtl-safe" dir="auto" style="${item.completed ? 'text-decoration:line-through;opacity:0.65;' : ''}">${escapeHtml(item.title)}</div>
                       <div class="timeline-meta">${escapeHtml(item.meta)}${item.endTime ? ' • until ' + escapeHtml(formatTime12(item.endTime)) : ''}</div>
                     </div>
                   </div>
@@ -1664,9 +1679,9 @@
               <div class="rating-row-label">Mood</div>
               <div class="rating-pills">
                 ${MOODS.map((m) => `
-                  <button type="button" class="rating-btn${Number(todayJournal.mood) === m.value ? ' selected' : ''}" data-quick-mood="${m.value}" title="${m.label}">
-                    ${m.emoji}
-                    <span>${m.value}</span>
+                  <button type="button" class="rating-btn${Number(todayJournal.mood) === m.value ? ' selected' : ''}" data-quick-mood="${m.value}" title="${m.label}" aria-label="${m.label} (${m.value}/5)">
+                    ${m.icon}
+                    <span class="tabular">${m.value}</span>
                   </button>
                 `).join('')}
               </div>
@@ -1676,9 +1691,9 @@
               <div class="rating-row-label">Energy</div>
               <div class="rating-pills">
                 ${ENERGIES.map((en) => `
-                  <button type="button" class="rating-btn${Number(todayJournal.energy) === en.value ? ' selected' : ''}" data-quick-energy="${en.value}" title="${en.label}">
-                    ${en.emoji}
-                    <span>${en.value}</span>
+                  <button type="button" class="rating-btn${Number(todayJournal.energy) === en.value ? ' selected' : ''}" data-quick-energy="${en.value}" title="${en.label}" aria-label="${en.label} (${en.value}/5)">
+                    ${en.icon}
+                    <span class="tabular">${en.value}</span>
                   </button>
                 `).join('')}
               </div>
@@ -1727,8 +1742,8 @@
                     : `<span class="tabular">${escapeHtml(initials)}</span>`}
                 </button>
                 <div class="today-reading-info" data-today-edit-book="${escapeHtml(b.id)}">
-                  <div class="today-reading-title">${escapeHtml(b.title || 'Untitled Book')}</div>
-                  <div class="today-reading-meta">
+                  <div class="today-reading-title rtl-safe" dir="auto">${escapeHtml(b.title || 'Untitled Book')}</div>
+                  <div class="today-reading-meta rtl-safe" dir="auto">
                     ${b.author ? `${escapeHtml(b.author)} • ` : ''}<span class="tabular">${cur}${tot > 0 ? `/${tot}` : ''}p${tot > 0 ? ` (${pct}%)` : ''}</span>
                   </div>
                   <div class="progress-track" style="height:4px;margin-top:6px;">
@@ -1982,7 +1997,7 @@
               ${t.dueDate ? `<span class="chip${isOverdue ? ' overdue' : ''}">${escapeHtml(formatFriendlyDate(t.dueDate))}</span>` : ''}
               ${t.startTime ? `<span class="chip time">${escapeHtml(formatTime12(t.startTime))}${t.endTime ? '–' + escapeHtml(formatTime12(t.endTime)) : ''}</span>` : ''}
               ${t.priority ? `<span class="chip priority-${escapeHtml(t.priority)}">${escapeHtml(t.priority.charAt(0).toUpperCase() + t.priority.slice(1))}</span>` : ''}
-              ${t.recurrence && t.recurrence !== 'none' ? `<span class="chip">↻ ${escapeHtml(t.recurrence)}</span>` : ''}
+              ${t.recurrence && t.recurrence !== 'none' ? `<span class="chip chip-with-icon">${UI_ICONS.repeat}${escapeHtml(t.recurrence)}</span>` : ''}
               ${subtasks.length > 0 ? `<span class="chip tabular">${doneSub}/${subtasks.length} steps</span>` : ''}
               ${goal ? `<span class="chip rtl-safe" dir="auto"><span class="chip-dot" style="background:${escapeHtml(goal.color)}"></span>${escapeHtml(goal.title)}</span>` : ''}
             </div>
@@ -2241,18 +2256,18 @@
     const pct = isNumeric ? Math.min(100, Math.round((val / target) * 100)) : (done ? 100 : 0);
     const streak = computeHabitStreak(h, today);
     const isNmt = Boolean(window.LifeOS.discipline?.isNeverMissTwice(h, today));
-    const color = safeColor(h.color, '#6366F1');
+    const color = safeColor(h.color, '#0f766e');
     const unit = h.unit ? ` ${escapeHtml(h.unit)}` : '';
 
     return `
       <div class="habit-mini-card${done ? ' completed' : ''}${isNmt ? ' nmt-alert' : ''}" style="--habit-color:${escapeHtml(color)}">
         <div class="habit-card-top">
           <div style="min-width:0;cursor:pointer;" data-edit-habit="${escapeHtml(h.id)}">
-            <div class="habit-name">${escapeHtml(h.title)}</div>
+            <div class="habit-name rtl-safe" dir="auto">${escapeHtml(h.title)}</div>
             <div class="habit-target tabular">${isNumeric ? `Target: ${target}${unit}` : 'Daily check-in'}</div>
           </div>
           <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
-            <span class="streak-badge tabular" title="Current schedule-aware streak">🔥 ${streak}</span>
+            <span class="streak-badge tabular" title="Current schedule-aware streak">${UI_ICONS.flame} ${streak}</span>
             ${isNmt ? `<span class="nmt-badge">Don't miss twice</span>` : ''}
           </div>
         </div>
@@ -2284,7 +2299,7 @@
     const pct = isNumeric ? Math.min(100, Math.round((val / target) * 100)) : (done ? 100 : 0);
     const streak = computeHabitStreak(h, today);
     const isNmt = Boolean(window.LifeOS.discipline?.isNeverMissTwice(h, today));
-    const color = safeColor(h.color, '#6366F1');
+    const color = safeColor(h.color, '#0f766e');
     const unit = h.unit ? ` ${escapeHtml(h.unit)}` : '';
     const sched = getHabitScheduleDays(h);
     const goal = getMandalaGoalLabel(h.mandalaGoalId);
@@ -2317,7 +2332,7 @@
       <div class="card habit-full-card" style="--habit-color:${escapeHtml(color)}">
         <div class="habit-card-top">
           <div style="min-width:0;">
-            <div class="habit-name" style="font-size:16px;">${escapeHtml(h.title)}</div>
+            <div class="habit-name rtl-safe" dir="auto" style="font-size:16px;">${escapeHtml(h.title)}</div>
             <div class="habit-target tabular">
               ${isNumeric ? `${target}${unit} / scheduled day` : 'Boolean check-in'}
               ${!isTodayScheduled ? ' • <span style="color:var(--accent-text);font-weight:600;">Rest day today</span>' : ''}
@@ -2325,7 +2340,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
             ${isNmt ? `<span class="nmt-badge">Don't miss twice</span>` : ''}
-            <span class="streak-badge tabular">🔥 ${streak}d</span>
+            <span class="streak-badge tabular">${UI_ICONS.flame} ${streak}d</span>
             <button type="button" class="icon-btn sm" data-edit-habit="${escapeHtml(h.id)}" aria-label="Edit habit">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
             </button>
@@ -2479,12 +2494,44 @@
   // --------------------------------------------------------------------------
   // MODALS: SETTINGS, TASK, HABIT
   // --------------------------------------------------------------------------
+  let lastFocusedBeforeModal = null;
+  const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function getFocusableIn(container) {
+    if (!container) return [];
+    return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter((el) => {
+      if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
+      return !el.classList.contains('sr-only');
+    });
+  }
+
   function openModal(id) {
-    document.getElementById(id)?.classList.remove('hidden');
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.classList.contains('hidden')) {
+      lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    el.classList.remove('hidden');
+    requestAnimationFrame(() => {
+      const target = el.querySelector('[autofocus]') || getFocusableIn(el)[0];
+      if (target && typeof target.focus === 'function') {
+        target.focus({ preventScroll: true });
+      }
+    });
   }
 
   function closeModal(id) {
-    document.getElementById(id)?.classList.add('hidden');
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add('hidden');
+    const anyOpen = document.querySelector('.modal-backdrop:not(.hidden)');
+    if (!anyOpen && lastFocusedBeforeModal && document.contains(lastFocusedBeforeModal)) {
+      const toFocus = lastFocusedBeforeModal;
+      lastFocusedBeforeModal = null;
+      requestAnimationFrame(() => {
+        if (typeof toFocus.focus === 'function') toFocus.focus({ preventScroll: true });
+      });
+    }
   }
 
   function openSettingsModal() {
@@ -2620,9 +2667,15 @@
       openSettingsModal();
     });
 
-    // Theme toggles
+    // Theme toggles (cycle + 3-way segmented controls)
     document.getElementById('sidebarThemeBtn')?.addEventListener('click', toggleTheme);
     document.getElementById('mobileThemeBtn')?.addEventListener('click', toggleTheme);
+    document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const choice = btn.getAttribute('data-theme-choice');
+        if (choice) setTheme(choice);
+      });
+    });
 
     // Settings triggers
     document.getElementById('sidebarSettingsBtn')?.addEventListener('click', openSettingsModal);
@@ -2643,12 +2696,37 @@
     });
     document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) backdrop.classList.add('hidden');
+        if (e.target === backdrop && backdrop.id) closeModal(backdrop.id);
       });
     });
     document.addEventListener('keydown', (e) => {
+      const openModals = Array.from(document.querySelectorAll('.modal-backdrop:not(.hidden)'));
+      if (openModals.length === 0) return;
+      const topModal = openModals[openModals.length - 1];
+
       if (e.key === 'Escape') {
-        document.querySelectorAll('.modal-backdrop:not(.hidden)').forEach((m) => m.classList.add('hidden'));
+        if (topModal.id) closeModal(topModal.id);
+        else topModal.classList.add('hidden');
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        const focusables = getFocusableIn(topModal);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !topModal.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !topModal.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     });
 
@@ -3295,6 +3373,9 @@
       getTheme,
       setTheme,
       toggleTheme,
+      icons: UI_ICONS,
+      moods: MOODS,
+      energies: ENERGIES,
     },
     utils: {
       escapeHtml,

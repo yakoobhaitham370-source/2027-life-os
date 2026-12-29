@@ -917,7 +917,15 @@
       btn.setAttribute('aria-pressed', String(isSelected));
     });
     const heroBtn = document.getElementById('heroThemeBtn');
-    if (heroBtn) heroBtn.setAttribute('title', `${label} — click to cycle`);
+    if (heroBtn) {
+      heroBtn.setAttribute('title', `${label} — click to cycle`);
+      heroBtn.setAttribute('aria-label', `${label} — click to cycle`);
+    }
+    const mobileBtn = document.getElementById('mobileThemeBtn');
+    if (mobileBtn) {
+      mobileBtn.setAttribute('title', `${label} — click to cycle`);
+      mobileBtn.setAttribute('aria-label', `${label} — click to cycle`);
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -1503,6 +1511,9 @@
               ${dayClosed
                 ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Closed'
                 : 'Close Day'}
+            </button>
+            <button type="button" class="icon-btn bordered sm today-theme-btn" id="heroThemeBtn" title="${escapeHtml(THEME_LABELS[currentTheme])} — click to cycle" aria-label="${escapeHtml(THEME_LABELS[currentTheme])} — click to cycle">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-theme-icon>${THEME_ICON_PATHS[currentTheme]}</svg>
             </button>
             <button type="button" class="sync-pill" data-sync-pill data-status="${escapeHtml(syncState.status)}" id="heroSyncPill">
               <span class="sync-dot"></span>

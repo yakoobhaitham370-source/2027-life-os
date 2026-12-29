@@ -291,7 +291,7 @@
     }
 
     return `
-      <div class="bk-shelf-grid bk-shelf-dense">
+      <div class="bk-shelf-grid bk-shelf-dense bk-shelf-cover-only">
         ${books.map((b) => {
           const meta = STATUS_META[b.status] || STATUS_META.to_read;
           const p = getPillarByIndex(b.pillarIndex);
@@ -301,32 +301,23 @@
           const tot = Math.max(0, Number(b.totalPages) || 0);
           const pct = b.status === 'finished' ? 100 : (tot > 0 ? Math.min(100, Math.round((cur / tot) * 100)) : 0);
           const weekLabel = Number(b.weekNum) >= 1 && Number(b.weekNum) <= 52 ? padWeek(b.weekNum) : '—';
-          const shortMeta = b.status === 'finished'
-            ? (Number(b.rating) > 0 ? `${Number(b.rating)}/5` : 'Done')
-            : (b.status === 'reading' && tot > 0 ? `${pct}%` : (b.author || ''));
+          const titleText = b.title || 'Untitled Book';
+          const isReading = b.status === 'reading';
+          const statusNote = isReading ? 'Currently reading' : meta.label;
+          const ariaLabel = `${weekLabel} — ${titleText} (${statusNote}${pct > 0 ? `, ${pct}%` : ''})`;
 
           return `
-            <article class="bk-tile" data-bk-status-cls="${meta.cls}">
-              <div class="bk-tile-cover-wrap" style="--bk-color:${escapeHtml(color)};">
-                <button type="button" class="bk-tile-cover" data-bk-edit="${escapeHtml(b.id)}" aria-label="Open ${escapeHtml(b.title || 'book')}">
-                  ${cover
-                    ? `<img src="${escapeHtml(cover)}" alt="${escapeHtml(b.title || '')}" loading="lazy" data-bk-img-fallback />`
-                    : `<span class="bk-tile-monogram tabular">${escapeHtml(bookInitials(b.title))}</span>`}
-                </button>
-                <span class="bk-tile-week tabular">${weekLabel}</span>
-                <span class="bk-tile-status-dot ${meta.cls}" title="${escapeHtml(meta.label)}" aria-label="${escapeHtml(meta.label)}"></span>
-                <button type="button" class="bk-tile-edit" data-bk-edit="${escapeHtml(b.id)}" aria-label="Edit ${escapeHtml(b.title || 'book')}" title="Edit book">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
-                </button>
-              </div>
-              <div class="bk-tile-progress" aria-hidden="true">
-                <div class="bk-tile-progress-fill ${meta.cls}" style="width:${pct}%"></div>
-              </div>
-              <button type="button" class="bk-tile-title-btn" data-bk-edit="${escapeHtml(b.id)}">
-                <span class="bk-tile-title rtl-safe bidi-auto" dir="auto">${escapeHtml(b.title || 'Untitled Book')}</span>
-              </button>
-              ${shortMeta ? `<span class="bk-tile-meta tabular rtl-safe bidi-auto" dir="auto">${escapeHtml(shortMeta)}</span>` : ''}
-            </article>
+            <button type="button" class="bk-cover-tile ${meta.cls}" style="--bk-color:${escapeHtml(color)};" data-bk-edit="${escapeHtml(b.id)}" aria-label="${escapeHtml(ariaLabel)}" title="${escapeHtml(ariaLabel)}">
+              ${cover
+                ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" data-bk-img-fallback />`
+                : `<span class="bk-cover-tile-monogram tabular rtl-safe bidi-auto" dir="auto">${escapeHtml(bookInitials(b.title))}</span>`}
+              <span class="bk-cover-tile-week tabular" aria-hidden="true">${weekLabel}</span>
+              ${isReading ? `<span class="bk-cover-tile-reading-dot" aria-hidden="true"></span>` : ''}
+              <span class="bk-cover-tile-pct tabular" aria-hidden="true">${pct}%</span>
+              <span class="bk-cover-tile-progress" aria-hidden="true">
+                <span class="bk-cover-tile-progress-fill ${meta.cls}" style="width:${pct}%"></span>
+              </span>
+            </button>
           `;
         }).join('')}
       </div>

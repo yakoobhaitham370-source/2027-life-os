@@ -68,6 +68,14 @@
   --p-people: #be123c;
   --p-money: #0369a1;
   --p-phone: #52525b;
+  --pillar-0: var(--p-sleep);
+  --pillar-1: var(--p-movement);
+  --pillar-2: var(--p-food);
+  --pillar-3: var(--p-focus);
+  --pillar-4: var(--p-mindset);
+  --pillar-5: var(--p-people);
+  --pillar-6: var(--p-money);
+  --pillar-7: var(--p-phone);
 
   /* Overlay-Only Shadows (Flat cards use hairline borders) */
   --shadow-xs: none;
@@ -8736,6 +8744,245 @@ summary:focus-visible {
   .bk-pillar-select,
   .bk-header-actions .seg-btn,
   .bk-header-actions .btn {
+    min-height: 44px;
+  }
+}
+
+/* ============================================================================
+ * v6.8.0 BOOK <-> MANDALA CONNECTIONS
+ * - Semantic pillar focus-ring accent on linked cover-only tiles
+ * - Active pillar filter chip in Books toolbar
+ * - Compact reading badges on Mandala pillar cluster headers & mobile cards
+ * - Linked Books rows inside Mandala inspector drawer
+ * - Highlight pulse when navigating from Edit Book -> View in Mandala
+ * ============================================================================ */
+
+.bk-cover-tile[data-pillar-linked="true"]:hover,
+.bk-cover-tile[data-pillar-linked="true"]:focus-visible {
+  border-color: var(--bk-pillar-var, var(--accent));
+}
+
+.bk-cover-tile[data-pillar-linked="true"]:focus-visible {
+  outline: 2px solid var(--bk-pillar-var, var(--accent));
+  outline-offset: 2px;
+}
+
+.bk-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bk-active-pillar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--bk-pillar-var, var(--border-strong));
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.bk-active-pillar-chip:hover {
+  background: var(--bg-surface-hover);
+}
+
+.bk-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bk-modal-footer-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.m-cluster-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.m-pillar-book-badge {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.m-focus-book-badge {
+  margin-top: 2px;
+  font-size: 10.5px;
+  padding: 2px 7px;
+}
+
+.m-drawer-book-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.m-linked-books-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.m-linked-book-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.m-linked-book-row:hover {
+  border-color: var(--accent);
+  background: var(--bg-surface-hover);
+}
+
+[data-theme="dark"] .m-linked-book-row {
+  border-color: rgba(200, 211, 206, 0.22);
+}
+
+[data-theme="dark"] .m-linked-book-row:hover {
+  border-color: rgba(200, 211, 206, 0.34);
+}
+
+.m-linked-book-cover {
+  width: 28px;
+  height: 42px;
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bk-color, var(--accent));
+  color: var(--on-accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  border: 1px solid var(--border-subtle);
+}
+
+.m-linked-book-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.m-linked-book-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.m-linked-book-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-linked-book-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.m-linked-book-wk {
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.m-linked-book-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-muted);
+}
+
+.m-linked-book-dot.finished {
+  background: var(--success);
+}
+
+.m-linked-book-dot.reading {
+  background: var(--warning);
+}
+
+.m-cell-highlighted {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  animation: mCellPulse 1.1s ease-out 2;
+}
+
+@keyframes mCellPulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  100% { box-shadow: 0 0 0 6px transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-cell-highlighted {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .bk-toolbar-right {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .bk-toolbar-right .bk-pillar-select {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  .bk-active-pillar-chip,
+  .m-linked-book-row,
+  .m-drawer-book-actions .btn,
+  #viewBookInMandalaBtn {
     min-height: 44px;
   }
 }

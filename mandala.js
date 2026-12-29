@@ -42,11 +42,51 @@
   let mode = window.innerWidth >= 960 ? 'full' : 'focus'; // 'full' | 'focus'
   let zoomedPillar = null; // null (overview 3x3) or 0..7
   let activeDrawerCellId = null;
+  let highlightedCellId = null;
+  let highlightTimer = null;
   let isRollingUp = false;
 
   // --------------------------------------------------------------------------
   // HELPERS
   // --------------------------------------------------------------------------
+  function safeBookCoverUrl(url) {
+    if (window.LifeOS.media?.safeImageUrl) return window.LifeOS.media.safeImageUrl(url);
+    const s = String(url || '').trim();
+    return (/^https?:\/\//i.test(s) || /^data:image\/(jpeg|png|webp|gif);base64,/i.test(s)) ? s : '';
+  }
+
+  function bookShortInitials(title) {
+    const parts = String(title || 'BK').trim().split(/\s+/).filter(Boolean);
+    return parts.slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || 'BK';
+  }
+
+  function getLinkedBooks(cell) {
+    if (!cell || cell.type === 'center') return [];
+    if (window.LifeOS.books?.getBooksForMandalaCell) {
+      return window.LifeOS.books.getBooksForMandalaCell(cell);
+    }
+    if (cell.type === 'pillar') {
+      return store.getActive('Books').filter(
+        (b) => b.pillarIndex !== '' && b.pillarIndex !== undefined && b.pillarIndex !== null && Number(b.pillarIndex) === Number(cell.pillarIndex)
+      );
+    }
+    return [];
+  }
+
+  function getPillarBookBadgeStats(pillarIndex) {
+    if (window.LifeOS.books?.getPillarBookStats) {
+      return window.LifeOS.books.getPillarBookStats(pillarIndex);
+    }
+    const list = store.getActive('Books').filter(
+      (b) => b.pillarIndex !== '' && b.pillarIndex !== undefined && b.pillarIndex !== null && Number(b.pillarIndex) === Number(pillarIndex)
+    );
+    return {
+      total: list.length,
+      finished: list.filter((b) => b.status === 'finished').length,
+      reading: list.filter((b) => b.status === 'reading').length,
+    };
+  }
+
   function iconSvg(name, size = 16) {
     const inner = PILLAR_ICONS[name] || PILLAR_ICONS.target;
     return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
@@ -344,7 +384,7 @@
         const hasTitle = Boolean(g.title && g.title.trim());
 
         cells += `
-          <button type="button" class="m-cell m-goal${hasTitle ? ' filled' : ''}${pct >= 100 ? ' done' : ''}" data-open-cell="${escapeHtml(g.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.08)}">
+          <button type="button" class="m-cell m-goal${hasTitle ? ' filled' : ''}${pct >= 100 ? ' done' : ''}${highlightedCellId === g.cellId ? ' m-cell-highlighted' : ''}" data-open-cell="${escapeHtml(g.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.08)}">
             <span class="m-cell-title rtl-safe bidi-auto" dir="auto">${hasTitle ? escapeHtml(g.title) : `<span class="m-empty-plus">+</span>`}</span>
             ${(hasTitle || linkTotal > 0 || pct > 0) ? `
               <span class="m-goal-foot">
@@ -357,11 +397,15 @@
         `;
       }
     }
+    const bStats = getPillarBookBadgeStats(p.pillarIndex);
+    const bookBadgeHtml = bStats.total > 0
+      ? `<span class="m-pillar-book-badge tabular" title="${bStats.total} linked book${bStats.total === 1 ? '' : 's'} · ${bStats.finished} finished">${bStats.total}b${bStats.finished > 0 ? ` · ${bStats.finished}✓` : ''}</span>`
+      : '';
     return `
       <div class="m-block m-cluster" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.09)}">
-        <button type="button" class="m-cluster-head" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.14)}">
+        <button type="button" class="m-cluster-head${highlightedCellId === p.cellId ? ' m-cell-highlighted' : ''}" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.14)}">
           <span class="m-cluster-head-title rtl-safe bidi-auto" dir="auto"><span class="chip-dot" style="background:${escapeHtml(pColor)}"></span>${escapeHtml(p.title)}</span>
-          <span class="tabular">${Number(p.progressPct) || 0}%</span>
+          <span class="m-cluster-head-meta">${bookBadgeHtml}<span class="tabular">${Number(p.progressPct) || 0}%</span></span>
         </button>
         <div class="m-cluster-grid">${cells}</div>
       </div>
@@ -388,11 +432,13 @@
           if (!p) continue;
           const color = safeColor(p.color, '#0f766e');
           const definedCount = window.LifeOS.getState().Mandala.filter((c) => c.type === 'goal' && Number(c.pillarIndex) === pIdx && c.title && c.title.trim()).length;
+          const pBooks = getPillarBookBadgeStats(pIdx);
           cells += `
-            <button type="button" class="m-focus-cell m-focus-pillar" data-zoom-pillar="${pIdx}" style="--m-color:${escapeHtml(color)};--m-tint:${hexToRgba(color, 0.14)}">
+            <button type="button" class="m-focus-cell m-focus-pillar${highlightedCellId === p.cellId ? ' m-cell-highlighted' : ''}" data-zoom-pillar="${pIdx}" style="--m-color:${escapeHtml(color)};--m-tint:${hexToRgba(color, 0.14)}">
               <span class="m-focus-icon-badge" style="background:${hexToRgba(color, 0.2)};color:${escapeHtml(color)}">${iconSvg(p.icon, 20)}</span>
               <span class="m-focus-title rtl-safe" dir="auto">${escapeHtml(p.title)}</span>
               <span class="m-focus-meta tabular">${definedCount}/8 goals • ${Number(p.progressPct) || 0}%</span>
+              ${pBooks.total > 0 ? `<span class="m-pillar-book-badge m-focus-book-badge tabular">${pBooks.total} book${pBooks.total === 1 ? '' : 's'} · ${pBooks.finished} finished</span>` : ''}
               <span class="m-bar"><span style="width:${Number(p.progressPct) || 0}%"></span></span>
             </button>
           `;
@@ -409,14 +455,16 @@
     // Zoomed Pillar 3x3: mirrored pillar center + 8 goals
     const p = getPillar(zoomedPillar);
     const pColor = safeColor(p && p.color, '#0f766e');
+    const pBooks = getPillarBookBadgeStats(zoomedPillar);
     let cells = '';
     for (let s = 0; s < 9; s++) {
       if (s === 4) {
         cells += `
-          <button type="button" class="m-focus-cell m-focus-center" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(pColor)};background:${hexToRgba(pColor, 0.16)};border-color:${hexToRgba(pColor, 0.45)}">
+          <button type="button" class="m-focus-cell m-focus-center${highlightedCellId === p.cellId ? ' m-cell-highlighted' : ''}" data-open-cell="${escapeHtml(p.cellId)}" style="--m-color:${escapeHtml(pColor)};background:${hexToRgba(pColor, 0.16)};border-color:${hexToRgba(pColor, 0.45)}">
             <span class="m-focus-icon-badge" style="background:${escapeHtml(pColor)};color:var(--on-danger)">${iconSvg(p.icon, 20)}</span>
             <span class="m-focus-title rtl-safe" dir="auto" style="color:var(--text-primary)">${escapeHtml(p.title)}</span>
             <span class="m-focus-meta tabular" style="color:var(--text-secondary)">${Number(p.progressPct) || 0}% • Edit pillar</span>
+            ${pBooks.total > 0 ? `<span class="m-pillar-book-badge m-focus-book-badge tabular">${pBooks.total} book${pBooks.total === 1 ? '' : 's'} · ${pBooks.finished} finished</span>` : ''}
           </button>
         `;
       } else {
@@ -428,7 +476,7 @@
         const hasTitle = Boolean(g.title && g.title.trim());
 
         cells += `
-          <button type="button" class="m-focus-cell m-focus-goal${hasTitle ? ' filled' : ''}" data-open-cell="${escapeHtml(g.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.08)}">
+          <button type="button" class="m-focus-cell m-focus-goal${hasTitle ? ' filled' : ''}${highlightedCellId === g.cellId ? ' m-cell-highlighted' : ''}" data-open-cell="${escapeHtml(g.cellId)}" style="--m-color:${escapeHtml(pColor)};--m-tint:${hexToRgba(pColor, 0.08)}">
             <span class="m-focus-goal-num tabular">Goal ${gIdx + 1}</span>
             <span class="m-focus-title rtl-safe" dir="auto">${hasTitle ? escapeHtml(g.title) : '<span style="color:var(--text-subtle);font-weight:500;">+ Add goal</span>'}</span>
             <span class="m-focus-meta tabular">${linkTotal > 0 ? `${linkTotal} linked • ` : ''}${pct}%</span>
@@ -531,6 +579,7 @@
     const color = safeColor(cell.color || (parentPillar && parentPillar.color), '#6366F1');
 
     const linked = getLinkedCounts(cell.cellId);
+    const linkedBooks = getLinkedBooks(cell);
     const hasAutoLinks = linked.tasks.length > 0 || linked.habits.length > 0;
     const allUnlinkedTasks = store.getActive('Tasks').filter((t) => t.mandalaGoalId !== cell.cellId && !t.completed);
     const allUnlinkedHabits = store.getActive('Habits').filter((h) => h.mandalaGoalId !== cell.cellId);
@@ -675,6 +724,51 @@
               </div>
             ` : ''}
           </div>
+          <!-- Linked Books -->
+          <div class="drawer-section">
+            <div class="drawer-section-head">
+              <h3>Linked Books (${linkedBooks.length})</h3>
+              <div class="m-drawer-book-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="mFilterBooksBtn">In Books →</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="mAddBookBtn">+ Book</button>
+              </div>
+            </div>
+            ${linkedBooks.length > 0
+              ? `<div class="m-linked-books-list">
+                  ${linkedBooks.map((b) => {
+                    const cover = safeBookCoverUrl(b.coverUrl);
+                    const wk = Number(b.weekNum) >= 1 && Number(b.weekNum) <= 52 ? `W${String(Number(b.weekNum)).padStart(2, '0')}` : '—';
+                    const cur = Math.max(0, Number(b.currentPage) || 0);
+                    const tot = Math.max(0, Number(b.totalPages) || 0);
+                    const stCls = b.status === 'finished' ? 'finished' : (b.status === 'reading' ? 'reading' : 'to-read');
+                    const stLbl = b.status === 'finished' ? 'Finished' : (b.status === 'reading' ? 'Reading' : 'To Read');
+                    const pagesTxt = tot > 0 ? `${cur}/${tot}p` : (cur > 0 ? `${cur}p` : stLbl);
+                    const pVarIdx = Number(b.pillarIndex);
+                    const coverStyle = !Number.isNaN(pVarIdx) && pVarIdx >= 0 && pVarIdx <= 7
+                      ? `--bk-color:var(--pillar-${pVarIdx});`
+                      : `--bk-color:${escapeHtml(color)};`;
+                    return `
+                      <button type="button" class="m-linked-book-row" data-m-open-book="${escapeHtml(b.id)}">
+                        <span class="m-linked-book-cover" style="${coverStyle}">
+                          ${cover
+                            ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" />`
+                            : `<span class="tabular" dir="auto">${escapeHtml(bookShortInitials(b.title))}</span>`}
+                        </span>
+                        <span class="m-linked-book-main">
+                          <span class="m-linked-book-title rtl-safe bidi-auto" dir="auto">${escapeHtml(b.title || 'Untitled Book')}</span>
+                          <span class="m-linked-book-meta tabular">
+                            <span class="m-linked-book-wk">${wk}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>${escapeHtml(pagesTxt)}</span>
+                          </span>
+                        </span>
+                        <span class="m-linked-book-dot ${stCls}" title="${escapeHtml(stLbl)}" aria-label="${escapeHtml(stLbl)}"></span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>`
+              : `<p class="field-hint">${isGoal ? 'No books linked to this sub-goal yet.' : 'No books linked to this pillar yet.'}</p>`}
+          </div>
         ` : ''}
 
         ${isPillar ? `
@@ -804,9 +898,52 @@
       closeMandalaDrawer();
       renderMandalaView();
     });
+
+    panel.querySelector('#mAddBookBtn')?.addEventListener('click', () => {
+      if (window.LifeOS.books?.openBookModal) {
+        window.LifeOS.books.openBookModal(null, {
+          pillarIndex: Number(cell.pillarIndex),
+          subGoalCellId: isGoal ? cell.cellId : '',
+        });
+      }
+    });
+
+    panel.querySelector('#mFilterBooksBtn')?.addEventListener('click', () => {
+      closeMandalaDrawer();
+      if (window.LifeOS.books?.setPillarFilter) {
+        window.LifeOS.books.setPillarFilter(Number(cell.pillarIndex));
+      }
+      ui.navigateTo('books');
+    });
+
+    panel.querySelectorAll('[data-m-open-book]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        window.LifeOS.books?.openBookModal?.(btn.dataset.mOpenBook);
+      });
+    });
   }
 
-  // Keep drawer & rollups synchronized whenever Tasks/Habits/HabitLogs change
+  function focusAndOpenCell(cellId) {
+    const cell = getCell(cellId);
+    if (!cell) return;
+    highlightedCellId = cellId;
+    if (highlightTimer) clearTimeout(highlightTimer);
+    if (mode === 'focus' && cell.type !== 'center') {
+      zoomedPillar = Number(cell.pillarIndex);
+    }
+    renderMandalaView();
+    openMandalaDrawer(cellId);
+    requestAnimationFrame(() => {
+      const targetEl = document.querySelector(`#view-mandala [data-open-cell="${CSS.escape(cellId)}"]`);
+      targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+    });
+    highlightTimer = setTimeout(() => {
+      highlightedCellId = null;
+      document.querySelectorAll('#view-mandala .m-cell-highlighted').forEach((el) => el.classList.remove('m-cell-highlighted'));
+    }, 2400);
+  }
+
+  // Keep drawer & rollups synchronized whenever Tasks/Habits/HabitLogs/Books change
   store.subscribe(() => {
     recalculateMandalaRollups();
     const backdrop = document.getElementById('mandalaDrawerBackdrop');
@@ -821,10 +958,11 @@
   // Register view renderer
   ui.registerViewRenderer('mandala', renderMandalaView);
 
-  // Expose helper for Vision Board / Journal / Calendar
+  // Expose helper for Vision Board / Journal / Calendar / Books
   window.LifeOS.mandala = {
     recalculateMandalaRollups,
     openMandalaDrawer,
+    focusAndOpenCell,
     getPillar,
     iconSvg,
     hexToRgba,

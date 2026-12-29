@@ -3384,6 +3384,14 @@
     },
     ui: {
       navigateTo,
+      openMandalaCell: (cellId) => {
+        navigateTo('mandala');
+        if (cellId && window.LifeOS.mandala?.focusAndOpenCell) {
+          window.LifeOS.mandala.focusAndOpenCell(cellId);
+        } else if (cellId && window.LifeOS.mandala?.openMandalaDrawer) {
+          window.LifeOS.mandala.openMandalaDrawer(cellId);
+        }
+      },
       registerViewRenderer,
       renderCurrentView,
       openTaskModal,

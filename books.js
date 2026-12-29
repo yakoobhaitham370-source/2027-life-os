@@ -26,6 +26,90 @@
   let pillarFilter = 'all'; // 'all' | '0'..'7'
   const expandedTakeaways = new Set();
 
+  const BOOK_SUBGOAL_KEY = 'lifeos_2027_book_subgoals';
+
+  function readBookSubGoalMap() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(BOOK_SUBGOAL_KEY) || '{}');
+      return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeBookSubGoalMap(map) {
+    try {
+      localStorage.setItem(BOOK_SUBGOAL_KEY, JSON.stringify(map || {}));
+    } catch {
+      // Ignore quota / privacy errors
+    }
+  }
+
+  function getSubGoalsForPillar(pillarIndex) {
+    if (pillarIndex === '' || pillarIndex === null || pillarIndex === undefined) return [];
+    const pIdx = Number(pillarIndex);
+    if (Number.isNaN(pIdx)) return [];
+    return (window.LifeOS.getState().Mandala || [])
+      .filter((c) => c.type === 'goal' && Number(c.pillarIndex) === pIdx)
+      .sort((a, b) => Number(a.goalIndex) - Number(b.goalIndex));
+  }
+
+  function getBookSubGoal(bookId) {
+    if (!bookId) return '';
+    const map = readBookSubGoalMap();
+    const cellId = map[bookId] || '';
+    if (!cellId) return '';
+    const state = window.LifeOS.getState();
+    const book = (state.Books || []).find((b) => b.id === bookId);
+    const cell = (state.Mandala || []).find((c) => c.cellId === cellId && c.type === 'goal');
+    if (!cell) return '';
+    if (book && book.pillarIndex !== '' && book.pillarIndex !== undefined && Number(book.pillarIndex) !== Number(cell.pillarIndex)) {
+      return '';
+    }
+    return cellId;
+  }
+
+  function setBookSubGoal(bookId, cellId) {
+    if (!bookId) return;
+    const map = readBookSubGoalMap();
+    if (cellId) map[bookId] = String(cellId);
+    else delete map[bookId];
+    writeBookSubGoalMap(map);
+  }
+
+  function getBooksForMandalaCell(cell) {
+    if (!cell) return [];
+    const activeBooks = store.getActive('Books');
+    const matches = cell.type === 'pillar'
+      ? activeBooks.filter((b) => b.pillarIndex !== '' && b.pillarIndex !== undefined && b.pillarIndex !== null && Number(b.pillarIndex) === Number(cell.pillarIndex))
+      : cell.type === 'goal'
+        ? activeBooks.filter((b) => getBookSubGoal(b.id) === cell.cellId)
+        : [];
+    return matches.sort((a, b) => {
+      const wa = Number(a.weekNum) || 99;
+      const wb = Number(b.weekNum) || 99;
+      if (wa !== wb) return wa - wb;
+      return String(a.title || '').localeCompare(String(b.title || ''));
+    });
+  }
+
+  function getPillarBookStats(pillarIndex) {
+    const pIdx = Number(pillarIndex);
+    if (Number.isNaN(pIdx)) return { total: 0, finished: 0, reading: 0 };
+    const list = store.getActive('Books').filter((b) => b.pillarIndex !== '' && b.pillarIndex !== undefined && b.pillarIndex !== null && Number(b.pillarIndex) === pIdx);
+    return {
+      total: list.length,
+      finished: list.filter((b) => b.status === 'finished').length,
+      reading: list.filter((b) => b.status === 'reading').length,
+    };
+  }
+
+  function pillarCssVar(pillarIndex) {
+    const n = Number(pillarIndex);
+    if (pillarIndex === '' || pillarIndex === null || pillarIndex === undefined || Number.isNaN(n) || n < 0 || n > 7) return '';
+    return `var(--pillar-${n})`;
+  }
+
   function getPillars() {
     return window.LifeOS.getState().Mandala
       .filter((c) => c.type === 'pillar')
@@ -35,6 +119,11 @@
   function getPillarByIndex(idx) {
     if (idx === '' || idx === null || idx === undefined) return null;
     return getPillars().find((p) => Number(p.pillarIndex) === Number(idx)) || null;
+  }
+
+  function setPillarFilter(idx) {
+    pillarFilter = (idx === '' || idx === null || idx === undefined || idx === 'all') ? 'all' : String(idx);
+    renderBooksView();
   }
 
   function safeImg(url) {
@@ -180,10 +269,23 @@
           <button type="button" class="seg-btn${statusFilter === 'to_read' ? ' active' : ''}" data-bk-status="to_read">To Read <span class="tabular bk-seg-count">${stats.toReadCount}</span></button>
           <button type="button" class="seg-btn${statusFilter === 'finished' ? ' active' : ''}" data-bk-status="finished">Finished <span class="tabular bk-seg-count">${stats.finishedCount}</span></button>
         </div>
-        <select id="bkPillarFilter" class="select select-compact bk-pillar-select" aria-label="Filter by pillar">
-          <option value="all"${pillarFilter === 'all' ? ' selected' : ''}>All pillars</option>
-          ${pillars.map((p) => `<option value="${p.pillarIndex}"${String(pillarFilter) === String(p.pillarIndex) ? ' selected' : ''}>${escapeHtml(p.title)}</option>`).join('')}
-        </select>
+        <div class="bk-toolbar-right">
+          ${pillarFilter !== 'all' ? (() => {
+            const activeP = getPillarByIndex(pillarFilter);
+            const pVar = pillarCssVar(pillarFilter);
+            return activeP ? `
+              <button type="button" class="bk-active-pillar-chip rtl-safe bidi-auto" id="bkClearPillarChip" dir="auto" style="${pVar ? `--bk-pillar-var:${pVar};` : ''}" title="Clear pillar filter" aria-label="Clear pillar filter: ${escapeHtml(activeP.title)}">
+                <span class="chip-dot" style="background:${pVar || escapeHtml(safeColor(activeP.color, '#0f766e'))};"></span>
+                <span>${escapeHtml(activeP.title)}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            ` : '';
+          })() : ''}
+          <select id="bkPillarFilter" class="select select-compact bk-pillar-select" aria-label="Filter by pillar">
+            <option value="all"${pillarFilter === 'all' ? ' selected' : ''}>All pillars</option>
+            ${pillars.map((p) => `<option value="${p.pillarIndex}"${String(pillarFilter) === String(p.pillarIndex) ? ' selected' : ''}>${escapeHtml(p.title)}</option>`).join('')}
+          </select>
+        </div>
       </div>
 
       ${viewMode === 'grid'
@@ -295,7 +397,8 @@
         ${books.map((b) => {
           const meta = STATUS_META[b.status] || STATUS_META.to_read;
           const p = getPillarByIndex(b.pillarIndex);
-          const color = p ? safeColor(p.color, '#059669') : 'var(--accent)';
+          const pVar = pillarCssVar(b.pillarIndex);
+          const color = pVar || (p ? safeColor(p.color, '#059669') : 'var(--accent)');
           const cover = safeImg(b.coverUrl);
           const cur = Math.max(0, Number(b.currentPage) || 0);
           const tot = Math.max(0, Number(b.totalPages) || 0);
@@ -304,12 +407,14 @@
           const titleText = b.title || 'Untitled Book';
           const isReading = b.status === 'reading';
           const statusNote = isReading ? 'Currently reading' : meta.label;
-          const ariaLabel = `${weekLabel} — ${titleText} (${statusNote}${pct > 0 ? `, ${pct}%` : ''})`;
+          const pillarNote = p ? ` • ${p.title}` : '';
+          const ariaLabel = `${weekLabel} — ${titleText} (${statusNote}${pct > 0 ? `, ${pct}%` : ''}${pillarNote})`;
+          const tileStyle = `--bk-color:${escapeHtml(color)};${pVar ? `--bk-pillar-var:${pVar};` : ''}`;
 
           return `
-            <button type="button" class="bk-cover-tile ${meta.cls}" style="--bk-color:${escapeHtml(color)};" data-bk-edit="${escapeHtml(b.id)}" aria-label="${escapeHtml(ariaLabel)}" title="${escapeHtml(ariaLabel)}">
+            <button type="button" class="bk-cover-tile ${meta.cls}"${p ? ' data-pillar-linked="true"' : ''} style="${tileStyle}" data-bk-edit="${escapeHtml(b.id)}" aria-label="${escapeHtml(ariaLabel)}" title="${escapeHtml(ariaLabel)}">
               ${cover
-                ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" data-bk-img-fallback />`
+                ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" data-bk-img-fallback data-bk-title="${escapeHtml(titleText)}" />`
                 : `<span class="bk-cover-tile-monogram tabular rtl-safe bidi-auto" dir="auto">${escapeHtml(bookInitials(b.title))}</span>`}
               <span class="bk-cover-tile-week tabular" aria-hidden="true">${weekLabel}</span>
               ${isReading ? `<span class="bk-cover-tile-reading-dot" aria-hidden="true"></span>` : ''}
@@ -344,17 +449,34 @@
       renderBooksView();
     });
 
+    container.querySelector('#bkClearPillarChip')?.addEventListener('click', () => {
+      pillarFilter = 'all';
+      renderBooksView();
+    });
+
     container.querySelector('#bkAddBtn')?.addEventListener('click', () => {
-      openBookModal(null, { weekNum: getFirstOpenWeek(allBooks), status: statusFilter === 'all' ? 'to_read' : statusFilter });
+      openBookModal(null, {
+        weekNum: getFirstOpenWeek(allBooks),
+        status: statusFilter === 'all' ? 'to_read' : statusFilter,
+        pillarIndex: pillarFilter !== 'all' ? Number(pillarFilter) : '',
+      });
     });
 
     container.querySelector('#bkEmptyAddBtn')?.addEventListener('click', () => {
-      openBookModal(null, { weekNum: getFirstOpenWeek(allBooks), status: statusFilter === 'all' ? 'reading' : statusFilter });
+      openBookModal(null, {
+        weekNum: getFirstOpenWeek(allBooks),
+        status: statusFilter === 'all' ? 'reading' : statusFilter,
+        pillarIndex: pillarFilter !== 'all' ? Number(pillarFilter) : '',
+      });
     });
 
     container.querySelectorAll('[data-bk-open-week]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        openBookModal(null, { weekNum: Number(btn.dataset.bkOpenWeek), status: statusFilter === 'all' ? 'to_read' : statusFilter });
+        openBookModal(null, {
+          weekNum: Number(btn.dataset.bkOpenWeek),
+          status: statusFilter === 'all' ? 'to_read' : statusFilter,
+          pillarIndex: pillarFilter !== 'all' ? Number(pillarFilter) : '',
+        });
       });
     });
 
@@ -394,12 +516,18 @@
     container.querySelectorAll('[data-bk-img-fallback]').forEach((img) => {
       img.addEventListener('error', () => {
         const parent = img.parentElement;
+        const fallbackTitle = img.dataset.bkTitle || img.alt || '';
         img.remove();
         if (parent) {
           const span = document.createElement('span');
-          span.className = 'bk-monogram tabular';
-          span.textContent = bookInitials(img.alt);
-          parent.appendChild(span);
+          span.className = parent.classList.contains('bk-cover-tile')
+            ? 'bk-cover-tile-monogram tabular rtl-safe bidi-auto'
+            : 'bk-monogram tabular';
+          span.setAttribute('dir', 'auto');
+          span.textContent = bookInitials(fallbackTitle);
+          const weekEl = parent.querySelector('.bk-cover-tile-week');
+          if (weekEl) parent.insertBefore(span, weekEl);
+          else parent.appendChild(span);
         }
       }, { once: true });
     });
@@ -478,10 +606,15 @@
               <select id="bkPillar" class="select"></select>
             </div>
             <div class="field">
-              <label>Rating (1–5)</label>
-              <div id="bkRatingPicker" class="bk-rating-picker">
-                ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="bk-star-btn" data-bk-rate="${n}" aria-label="${n} star${n === 1 ? '' : 's'}">${(ui.icons && ui.icons.starFilled) || ''}</button>`).join('')}
-              </div>
+              <label for="bkSubGoal">Linked Sub-Goal (Optional)</label>
+              <select id="bkSubGoal" class="select"></select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Rating (1–5)</label>
+            <div id="bkRatingPicker" class="bk-rating-picker">
+              ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="bk-star-btn" data-bk-rate="${n}" aria-label="${n} star${n === 1 ? '' : 's'}">${(ui.icons && ui.icons.starFilled) || ''}</button>`).join('')}
             </div>
           </div>
 
@@ -518,8 +651,11 @@
             <textarea id="bkTakeaways" class="textarea" rows="3" placeholder="Best insights, quotes, or action items from this book…"></textarea>
           </div>
         </form>
-        <div class="modal-footer">
-          <button type="button" id="deleteBookBtn" class="btn btn-danger hidden">Delete</button>
+        <div class="modal-footer bk-modal-footer">
+          <div class="bk-modal-footer-left">
+            <button type="button" id="deleteBookBtn" class="btn btn-danger hidden">Delete</button>
+            <button type="button" id="viewBookInMandalaBtn" class="btn btn-secondary btn-sm hidden">View in Mandala →</button>
+          </div>
           <div class="modal-footer-right">
             <button type="button" class="btn btn-ghost" id="cancelBookModalBtn">Cancel</button>
             <button type="submit" form="bookForm" class="btn btn-primary" id="saveBookBtn">Save Book</button>
@@ -533,6 +669,59 @@
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     modal.querySelector('#closeBookModalBtn').addEventListener('click', close);
     modal.querySelector('#cancelBookModalBtn').addEventListener('click', close);
+
+    const syncViewInMandalaBtn = () => {
+      const btn = modal.querySelector('#viewBookInMandalaBtn');
+      const pVal = modal.querySelector('#bkPillar').value;
+      const sgVal = modal.querySelector('#bkSubGoal').value;
+      const hasTarget = Boolean(sgVal || pVal !== '');
+      btn.classList.toggle('hidden', !hasTarget);
+    };
+
+    const populateSubGoalSelect = (pillarVal, selectedCellId = '') => {
+      const sgSel = modal.querySelector('#bkSubGoal');
+      if (pillarVal === '' || pillarVal === null || pillarVal === undefined) {
+        sgSel.innerHTML = `<option value="">Select a pillar first…</option>`;
+        sgSel.disabled = true;
+        sgSel.value = '';
+        syncViewInMandalaBtn();
+        return;
+      }
+      const goals = getSubGoalsForPillar(pillarVal);
+      sgSel.disabled = false;
+      sgSel.innerHTML = `<option value="">Whole pillar (no sub-goal)</option>` + goals
+        .map((g) => {
+          const gLabel = g.title && g.title.trim() ? g.title.trim() : `Goal ${(Number(g.goalIndex) || 0) + 1}`;
+          return `<option value="${escapeHtml(g.cellId)}">${Number(g.goalIndex) + 1}. ${escapeHtml(gLabel)}</option>`;
+        })
+        .join('');
+      const hasSelected = selectedCellId && goals.some((g) => g.cellId === selectedCellId);
+      sgSel.value = hasSelected ? selectedCellId : '';
+      syncViewInMandalaBtn();
+    };
+
+    modal.querySelector('#bkPillar').addEventListener('change', (e) => {
+      populateSubGoalSelect(e.target.value, '');
+    });
+    modal.querySelector('#bkSubGoal').addEventListener('change', syncViewInMandalaBtn);
+
+    modal.querySelector('#viewBookInMandalaBtn').addEventListener('click', () => {
+      const pVal = modal.querySelector('#bkPillar').value;
+      const sgVal = modal.querySelector('#bkSubGoal').value;
+      let targetCellId = sgVal;
+      if (!targetCellId && pVal !== '') {
+        const pCell = getPillarByIndex(pVal);
+        targetCellId = pCell ? pCell.cellId : '';
+      }
+      if (!targetCellId) return;
+      close();
+      if (ui.openMandalaCell) {
+        ui.openMandalaCell(targetCellId);
+      } else {
+        ui.navigateTo('mandala');
+        window.LifeOS.mandala?.focusAndOpenCell?.(targetCellId);
+      }
+    });
 
     const updatePreview = (url) => {
       const box = modal.querySelector('#bkPreviewBox');
@@ -636,12 +825,15 @@
       }
       const pillarRaw = modal.querySelector('#bkPillar').value;
       const pillarIndex = pillarRaw === '' ? '' : Number(pillarRaw);
+      const subGoalVal = pillarIndex === '' ? '' : (modal.querySelector('#bkSubGoal').value || '');
       let finishedDate = modal.querySelector('#bkFinishedDate').value;
       if (status === 'finished' && !finishedDate) finishedDate = toDateStr();
 
       const coverUrl = modalCoverMode === 'url'
         ? safeImg(modal.querySelector('#bkCoverUrl').value.trim())
         : safeImg(modalCoverUrl);
+
+      setBookSubGoal(id, subGoalVal);
 
       store.upsertRecord('Books', {
         id,
@@ -673,6 +865,7 @@
     modal._setSrcMode = setSrcMode;
     modal._updatePreview = updatePreview;
     modal._renderRating = renderRatingButtons;
+    modal._populateSubGoals = populateSubGoalSelect;
     return modal;
   }
 
@@ -697,7 +890,16 @@
     modal.querySelector('#bkCurrentPage').value = existing ? (existing.currentPage !== '' ? existing.currentPage : 0) : 0;
     modal.querySelector('#bkTotalPages').value = existing ? (existing.totalPages !== '' ? existing.totalPages : '') : '';
     modal.querySelector('#bkFinishedDate').value = existing ? (existing.finishedDate || '') : (defaults.status === 'finished' ? toDateStr() : '');
-    pillarSel.value = existing && existing.pillarIndex !== '' && existing.pillarIndex !== undefined ? String(existing.pillarIndex) : '';
+
+    const initPillar = existing
+      ? (existing.pillarIndex !== '' && existing.pillarIndex !== undefined && existing.pillarIndex !== null ? String(existing.pillarIndex) : '')
+      : (defaults.pillarIndex !== '' && defaults.pillarIndex !== undefined && defaults.pillarIndex !== null ? String(defaults.pillarIndex) : '');
+    pillarSel.value = initPillar;
+    const initSubGoal = existing
+      ? getBookSubGoal(existing.id)
+      : (defaults.subGoalCellId || '');
+    modal._populateSubGoals(initPillar, initSubGoal);
+
     modal.querySelector('#bkTakeaways').value = existing ? (existing.takeaways || '') : '';
 
     modalRating = existing && Number(existing.rating) > 0 ? Number(existing.rating) : 0;
@@ -719,5 +921,13 @@
   }
 
   ui.registerViewRenderer('books', renderBooksView);
-  window.LifeOS.books = { openBookModal, renderBooksView };
+  window.LifeOS.books = {
+    openBookModal,
+    renderBooksView,
+    getBookSubGoal,
+    setBookSubGoal,
+    getBooksForMandalaCell,
+    getPillarBookStats,
+    setPillarFilter,
+  };
 })();

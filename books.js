@@ -110,6 +110,181 @@
     return `var(--pillar-${n})`;
   }
 
+  const BOOK_CREDITED_KEY = 'los_book_mandala_credited_v1';
+
+  function readCreditedMap() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(BOOK_CREDITED_KEY) || '{}');
+      return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeCreditedMap(map) {
+    try {
+      localStorage.setItem(BOOK_CREDITED_KEY, JSON.stringify(map || {}));
+    } catch {
+      // Ignore quota / privacy errors
+    }
+  }
+
+  function isBookFinished(book) {
+    if (!book || book.deleted) return false;
+    if (book.status === 'finished') return true;
+    const tot = Number(book.totalPages) || 0;
+    const cur = Number(book.currentPage) || 0;
+    return tot > 0 && cur >= tot;
+  }
+
+  function resolveReadingGoal(bookRecord, explicitSubGoal = '') {
+    if (window.LifeOS.mandala?.resolveReadingGoalForBook) {
+      return window.LifeOS.mandala.resolveReadingGoalForBook(bookRecord, explicitSubGoal);
+    }
+    return null;
+  }
+
+  function formatMandalaGoalLabel(goal) {
+    if (!goal) return '';
+    const p = getPillarByIndex(goal.pillarIndex);
+    const pTitle = p && p.title ? p.title : 'Mandala';
+    const gTitle = goal.title && goal.title.trim() ? goal.title.trim() : `Goal ${(Number(goal.goalIndex) || 0) + 1}`;
+    return `${pTitle} · ${gTitle}`;
+  }
+
+  function creditMandalaForFinishedBook(bookId, bookRecord, explicitSubGoal = '') {
+    if (!bookId) return { changed: false, alreadyCredited: false, goal: null };
+    const map = readCreditedMap();
+    if (map[bookId]) {
+      return { changed: false, alreadyCredited: true, credit: map[bookId], goal: null };
+    }
+    const goal = resolveReadingGoal(bookRecord || { id: bookId }, explicitSubGoal);
+    if (!goal) return { changed: false, alreadyCredited: false, goal: null };
+
+    const hadTarget = goal.targetValue !== '' && goal.targetValue !== null && goal.targetValue !== undefined && Number(goal.targetValue) > 0;
+    const target = hadTarget ? Number(goal.targetValue) : 52;
+    const prevCur = Math.max(0, Number(goal.currentValue) || 0);
+    const nextCur = Math.min(target, prevCur + 1);
+    const appliedDelta = nextCur - prevCur;
+    const nextPct = Math.min(100, Math.max(0, Math.round((nextCur / target) * 100)));
+    const stamp = new Date().toISOString();
+
+    store.upsertRecord('Mandala', {
+      cellId: goal.cellId,
+      currentValue: nextCur,
+      targetValue: target,
+      progressPct: nextPct,
+      updatedAt: stamp,
+    });
+    if (typeof store.markDirty === 'function') {
+      store.markDirty('Mandala', goal.cellId);
+    }
+
+    map[bookId] = {
+      cellId: goal.cellId,
+      delta: appliedDelta,
+      goalTitle: goal.title || 'Reading goal',
+      creditedAt: stamp,
+    };
+    writeCreditedMap(map);
+
+    window.LifeOS.mandala?.recalculateMandalaRollups?.();
+    const viewMandala = document.getElementById('view-mandala');
+    if (viewMandala && viewMandala.classList.contains('active')) {
+      window.LifeOS.mandala?.renderMandalaView?.();
+    }
+
+    return {
+      bookId,
+      changed: true,
+      direction: 'inc',
+      goal,
+      current: nextCur,
+      target,
+      pct: nextPct,
+      delta: appliedDelta,
+    };
+  }
+
+  function revertMandalaCreditForBook(bookId) {
+    if (!bookId) return { changed: false };
+    const map = readCreditedMap();
+    const entry = map[bookId];
+    if (!entry) return { changed: false };
+
+    const state = window.LifeOS.getState();
+    const goal = (state.Mandala || []).find((c) => c.cellId === entry.cellId);
+    let nextCur = 0;
+    let target = 52;
+    let nextPct = 0;
+
+    if (goal) {
+      target = (goal.targetValue !== '' && Number(goal.targetValue) > 0) ? Number(goal.targetValue) : 52;
+      const prevCur = Math.max(0, Number(goal.currentValue) || 0);
+      nextCur = Math.max(0, prevCur - (Number(entry.delta) || 0));
+      nextPct = Math.min(100, Math.max(0, Math.round((nextCur / target) * 100)));
+      const stamp = new Date().toISOString();
+      store.upsertRecord('Mandala', {
+        cellId: goal.cellId,
+        currentValue: nextCur,
+        progressPct: nextPct,
+        updatedAt: stamp,
+      });
+      if (typeof store.markDirty === 'function') {
+        store.markDirty('Mandala', goal.cellId);
+      }
+    }
+
+    delete map[bookId];
+    writeCreditedMap(map);
+
+    window.LifeOS.mandala?.recalculateMandalaRollups?.();
+    const viewMandala = document.getElementById('view-mandala');
+    if (viewMandala && viewMandala.classList.contains('active')) {
+      window.LifeOS.mandala?.renderMandalaView?.();
+    }
+
+    return { changed: true, direction: 'dec', goal, current: nextCur, target, pct: nextPct };
+  }
+
+  function handleBookProgressTransition(bookId, nextBook, options = {}) {
+    const explicitSubGoal = options.subGoalCellId || '';
+    if (isBookFinished(nextBook)) {
+      return creditMandalaForFinishedBook(bookId, nextBook, explicitSubGoal);
+    }
+    const map = readCreditedMap();
+    if (map[bookId]) {
+      return revertMandalaCreditForBook(bookId);
+    }
+    return { changed: false, direction: 'none' };
+  }
+
+  function getGoalProgressToast(result, baseLabel) {
+    if (!result || !result.changed || !result.goal) return null;
+    const p = getPillarByIndex(result.goal.pillarIndex);
+    const pName = p && p.title ? p.title : 'Mandala';
+    const gName = result.goal.title && result.goal.title.trim() ? result.goal.title.trim() : 'reading goal';
+    if (result.direction === 'inc') {
+      return {
+        message: `${baseLabel} · ${pName} "${gName}" +${result.delta} (${result.current}/${result.target})`,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            revertMandalaCreditForBook(result.bookId);
+            ui.toast(`Reverted ${pName} "${gName}"`, 'default', 2600);
+          },
+        },
+      };
+    }
+    if (result.direction === 'dec') {
+      return {
+        message: `${baseLabel} · ${pName} "${gName}" −1 (${result.current}/${result.target})`,
+        action: null,
+      };
+    }
+    return null;
+  }
+
   function getPillars() {
     return window.LifeOS.getState().Mandala
       .filter((c) => c.type === 'pillar')
@@ -494,11 +669,20 @@
         const tot = Number(b.totalPages) || 0;
         const cur = Number(b.currentPage) || 0;
         const next = Math.max(0, tot > 0 ? Math.min(tot, cur + delta) : cur + delta);
+        const nextBook = { ...b, currentPage: next };
         store.upsertRecord('Books', { id: b.id, currentPage: next });
+        const creditRes = handleBookProgressTransition(b.id, nextBook);
         if (delta > 0 && tot > 0 && next >= tot) {
-          ui.toast(`Reached page ${tot} of "${b.title}"!`, 'success', 5500, {
+          const extraNote = creditRes && creditRes.changed && creditRes.direction === 'inc'
+            ? ` • ${creditRes.goal?.title || 'Reading goal'} +${creditRes.delta} (${creditRes.current}/${creditRes.target})`
+            : '';
+          ui.toast(`Reached page ${tot} of "${b.title}"!${extraNote}`, 'success', 5500, {
             label: 'Mark Finished',
-            onClick: () => store.upsertRecord('Books', { id: b.id, status: 'finished', currentPage: tot, finishedDate: toDateStr() }),
+            onClick: () => {
+              const finBook = { ...nextBook, status: 'finished', currentPage: tot, finishedDate: toDateStr() };
+              store.upsertRecord('Books', { id: b.id, status: 'finished', currentPage: tot, finishedDate: finBook.finishedDate });
+              handleBookProgressTransition(b.id, finBook);
+            },
           });
         }
       });
@@ -610,6 +794,7 @@
               <select id="bkSubGoal" class="select"></select>
             </div>
           </div>
+          <span id="bkMindsetGoalHint" class="field-hint bk-goal-hint tabular"></span>
 
           <div class="field">
             <label>Rating (1–5)</label>
@@ -672,10 +857,29 @@
 
     const syncViewInMandalaBtn = () => {
       const btn = modal.querySelector('#viewBookInMandalaBtn');
+      const hint = modal.querySelector('#bkMindsetGoalHint');
+      const id = modal.querySelector('#bkId').value;
       const pVal = modal.querySelector('#bkPillar').value;
       const sgVal = modal.querySelector('#bkSubGoal').value;
       const hasTarget = Boolean(sgVal || pVal !== '');
       btn.classList.toggle('hidden', !hasTarget);
+      if (hint) {
+        const creditedMap = readCreditedMap();
+        const credited = id && creditedMap[id];
+        const previewGoal = resolveReadingGoal(
+          { id, pillarIndex: pVal === '' ? '' : Number(pVal) },
+          sgVal
+        );
+        if (credited) {
+          hint.textContent = `Already credited to ${credited.goalTitle || 'reading goal'} (no double-count)`;
+        } else if (previewGoal) {
+          const tgt = (previewGoal.targetValue !== '' && Number(previewGoal.targetValue) > 0) ? Number(previewGoal.targetValue) : 52;
+          const cur = Math.max(0, Number(previewGoal.currentValue) || 0);
+          hint.textContent = `Finishing credits +1 → ${formatMandalaGoalLabel(previewGoal)} (${cur}/${tgt})`;
+        } else {
+          hint.textContent = '';
+        }
+      }
     };
 
     const populateSubGoalSelect = (pillarVal, selectedCellId = '') => {
@@ -835,7 +1039,7 @@
 
       setBookSubGoal(id, subGoalVal);
 
-      store.upsertRecord('Books', {
+      const savedBookRecord = {
         id,
         weekNum,
         title,
@@ -849,10 +1053,19 @@
         takeaways: modal.querySelector('#bkTakeaways').value.trim(),
         finishedDate,
         deleted: false,
-      });
+      };
+      store.upsertRecord('Books', savedBookRecord);
+
+      const transition = handleBookProgressTransition(id, savedBookRecord, { subGoalCellId: subGoalVal });
+      const baseLabel = existing ? 'Book updated' : 'Book added';
+      const goalToast = getGoalProgressToast(transition, baseLabel);
 
       close();
-      ui.toast(existing ? 'Book updated' : 'Book added', 'success');
+      if (goalToast) {
+        ui.toast(goalToast.message, 'success', 5500, goalToast.action);
+      } else {
+        ui.toast(baseLabel, 'success');
+      }
     });
 
     modal.querySelector('#deleteBookBtn').addEventListener('click', () => {
@@ -929,5 +1142,9 @@
     getBooksForMandalaCell,
     getPillarBookStats,
     setPillarFilter,
+    isBookFinished,
+    creditMandalaForFinishedBook,
+    revertMandalaCreditForBook,
+    handleBookProgressTransition,
   };
 })();

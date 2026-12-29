@@ -923,6 +923,52 @@
     });
   }
 
+  const READING_GOAL_RE = /52\s*books?|\bbooks?\b|\bread(?:ing)?\b|كتاب|كتب|قراءة/i;
+
+  function findMindsetPillar() {
+    const pillars = window.LifeOS.getState().Mandala
+      .filter((c) => c.type === 'pillar')
+      .sort((a, b) => Number(a.pillarIndex) - Number(b.pillarIndex));
+    return pillars.find((p) => /mindset/i.test(String(p.title || ''))) || null;
+  }
+
+  function resolveReadingGoalForBook(book = {}, subGoalCellId = '') {
+    const state = window.LifeOS.getState();
+    const mandala = state.Mandala || [];
+
+    // 1. Explicit sub-goal link (from parameter or optional legacy/in-memory fields)
+    const explicitId = subGoalCellId
+      || book.linkedGoalId
+      || book.mandalaGoalId
+      || (window.LifeOS.books?.getBookSubGoal ? window.LifeOS.books.getBookSubGoal(book.id) : '');
+    if (explicitId) {
+      const explicitCell = mandala.find((c) => c.cellId === explicitId && c.type === 'goal');
+      if (explicitCell) return explicitCell;
+    }
+
+    const searchInPillar = (pillar) => {
+      if (!pillar) return null;
+      const goals = mandala
+        .filter((c) => c.type === 'goal' && Number(c.pillarIndex) === Number(pillar.pillarIndex))
+        .sort((a, b) => Number(a.goalIndex) - Number(b.goalIndex));
+      return goals.find((g) => READING_GOAL_RE.test(String(g.title || ''))) || null;
+    };
+
+    // 2. Reading/book sub-goal inside the Mindset pillar
+    const mindsetPillar = findMindsetPillar();
+    const mindsetGoal = searchInPillar(mindsetPillar);
+    if (mindsetGoal) return mindsetGoal;
+
+    // 3. Fallback: reading/book sub-goal inside the book's own linked pillar
+    if (book && book.pillarIndex !== '' && book.pillarIndex !== undefined && book.pillarIndex !== null) {
+      const linkedPillar = getPillar(book.pillarIndex);
+      const linkedGoal = searchInPillar(linkedPillar);
+      if (linkedGoal) return linkedGoal;
+    }
+
+    return null;
+  }
+
   function focusAndOpenCell(cellId) {
     const cell = getCell(cellId);
     if (!cell) return;
@@ -953,6 +999,10 @@
     if (activeDrawerCellId && backdrop && !backdrop.classList.contains('hidden') && !isEditingInsideDrawer) {
       renderMandalaDrawer();
     }
+    const viewMandala = document.getElementById('view-mandala');
+    if (viewMandala && viewMandala.classList.contains('active') && !isEditingInsideDrawer) {
+      renderMandalaView();
+    }
   });
 
   // Register view renderer
@@ -961,8 +1011,11 @@
   // Expose helper for Vision Board / Journal / Calendar / Books
   window.LifeOS.mandala = {
     recalculateMandalaRollups,
+    renderMandalaView,
     openMandalaDrawer,
     focusAndOpenCell,
+    findMindsetPillar,
+    resolveReadingGoalForBook,
     getPillar,
     iconSvg,
     hexToRgba,

@@ -1867,11 +1867,20 @@
         const tot = Number(b.totalPages) || 0;
         const cur = Number(b.currentPage) || 0;
         const next = tot > 0 ? Math.min(tot, cur + 10) : cur + 10;
+        const nextBook = { ...b, currentPage: next };
         upsertRecord('Books', { id: b.id, currentPage: next });
+        const creditRes = window.LifeOS.books?.handleBookProgressTransition?.(b.id, nextBook);
         if (tot > 0 && next >= tot) {
-          toast(`Reached page ${tot} of "${b.title}"!`, 'success', 5500, {
+          const extraNote = creditRes && creditRes.changed && creditRes.direction === 'inc'
+            ? ` • ${creditRes.goal?.title || 'Reading goal'} +${creditRes.delta} (${creditRes.current}/${creditRes.target})`
+            : '';
+          toast(`Reached page ${tot} of "${b.title}"!${extraNote}`, 'success', 5500, {
             label: 'Mark Finished',
-            onClick: () => upsertRecord('Books', { id: b.id, status: 'finished', currentPage: tot, finishedDate: toDateStr() }),
+            onClick: () => {
+              const finBook = { ...nextBook, status: 'finished', currentPage: tot, finishedDate: toDateStr() };
+              upsertRecord('Books', { id: b.id, status: 'finished', currentPage: tot, finishedDate: finBook.finishedDate });
+              window.LifeOS.books?.handleBookProgressTransition?.(b.id, finBook);
+            },
           });
         }
       });

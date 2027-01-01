@@ -441,11 +441,33 @@
   /**
    * Last-Write-Wins merge per record. Never clobbers newer local edits.
    */
+  function pruneDeletedTasksFromTriage() {
+    const checkins = state._meta && state._meta.energyCheckins;
+    if (!checkins || typeof checkins !== 'object') return;
+    const deletedIds = new Set();
+    (state.Tasks || []).forEach((t) => {
+      if (t && t.id && t.deleted) deletedIds.add(t.id);
+    });
+    if (deletedIds.size === 0) return;
+    Object.keys(checkins).forEach((dateKey) => {
+      const entry = checkins[dateKey];
+      if (!entry || !entry.triage) return;
+      if (Array.isArray(entry.triage.recommendedIds)) {
+        entry.triage.recommendedIds = entry.triage.recommendedIds.filter((id) => !deletedIds.has(id));
+      }
+      if (Array.isArray(entry.triage.deferredIds)) {
+        entry.triage.deferredIds = entry.triage.deferredIds.filter((id) => !deletedIds.has(id));
+      }
+    });
+  }
+
   function mergeServerData(serverData) {
     if (!serverData || typeof serverData !== 'object') return;
+    let tasksTouched = false;
     TABLES.forEach((table) => {
       const incoming = serverData[table];
       if (!Array.isArray(incoming)) return;
+      if (table === 'Tasks') tasksTouched = true;
       const pk = TABLE_PK[table];
       const map = new Map();
       state[table].forEach((rec) => {
@@ -461,14 +483,20 @@
           const srvMs = parseMs(srv.updatedAt);
           const locMs = parseMs(local.updatedAt);
           if (srvMs > locMs) {
+            if (table === 'Tasks' && !srv.googleTaskId && local.googleTaskId) {
+              srv = Object.assign({}, srv, { googleTaskId: local.googleTaskId });
+            }
             map.set(srv[pk], srv);
           } else if (srvMs === locMs) {
-            // Preserve server-assigned IDs (docId / googleEventId) even on timestamp tie
+            // Preserve server-assigned IDs (docId / googleEventId / googleTaskId) even on timestamp tie
             if (table === 'JournalMeta' && srv.docId && !local.docId) {
               local.docId = srv.docId;
             }
             if (table === 'CalendarEvents' && srv.googleEventId && !local.googleEventId) {
               local.googleEventId = srv.googleEventId;
+            }
+            if (table === 'Tasks' && srv.googleTaskId && !local.googleTaskId) {
+              local.googleTaskId = srv.googleTaskId;
             }
           }
         }
@@ -476,6 +504,9 @@
 
       state[table] = Array.from(map.values());
     });
+    if (tasksTouched) {
+      pruneDeletedTasksFromTriage();
+    }
   }
 
   // --------------------------------------------------------------------------
@@ -680,6 +711,9 @@
       if (!options.silent) {
         toast(options.syncCalendar ? 'Workspace & Google Calendar synced' : 'Synced with Google Workspace', 'success');
       }
+      if (!options.skipGoogleTasks) {
+        syncGoogleTasks({ silent: true, minIntervalMs: options.silent ? 60000 : 0 });
+      }
       return result;
     } catch (err) {
       console.error('Sync failed:', err);
@@ -687,6 +721,123 @@
       setSyncStatus(navigator.onLine ? 'error' : 'offline', err.message);
       if (!options.silent) {
         toast(`Sync error: ${err.message}`, 'error');
+      }
+      return null;
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // GOOGLE TASKS TWO-WAY SYNC (Apps Script Tasks API)
+  // --------------------------------------------------------------------------
+  const gTasksSyncState = {
+    status: 'idle', // idle | syncing | synced | error
+    lastError: '',
+    lastSyncMs: 0,
+    inFlight: false,
+  };
+
+  function updateGTasksSyncIndicators() {
+    const labelMap = {
+      idle: 'Sync Google Tasks',
+      syncing: 'Syncing…',
+      synced: 'Tasks Synced',
+      error: 'Tasks Error',
+    };
+    const text = labelMap[gTasksSyncState.status] || 'Sync Google Tasks';
+    document.querySelectorAll('[data-gtasks-sync-btn]').forEach((btn) => {
+      const textEl = btn.querySelector('[data-gtasks-label]');
+      if (textEl) textEl.textContent = text;
+      else btn.textContent = text;
+      btn.disabled = gTasksSyncState.inFlight;
+      btn.dataset.status = gTasksSyncState.status;
+      btn.title = gTasksSyncState.status === 'error' && gTasksSyncState.lastError
+        ? `Google Tasks sync error: ${gTasksSyncState.lastError}`
+        : gTasksSyncState.lastSyncMs > 0
+          ? `Last synced ${new Date(gTasksSyncState.lastSyncMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+          : 'Two-way sync with Google Tasks';
+    });
+  }
+
+  async function syncGoogleTasks(options = {}) {
+    if (!isConfigured()) {
+      if (!options.silent) openSettingsModal();
+      return null;
+    }
+    if (!navigator.onLine) {
+      if (!options.silent) toast('You are offline — Google Tasks sync paused.', 'default');
+      return null;
+    }
+    if (gTasksSyncState.inFlight) return null;
+
+    const minInterval = Number(options.minIntervalMs) || 0;
+    if (minInterval > 0 && Date.now() - gTasksSyncState.lastSyncMs < minInterval) {
+      return null;
+    }
+
+    gTasksSyncState.inFlight = true;
+    gTasksSyncState.status = 'syncing';
+    gTasksSyncState.lastError = '';
+    updateGTasksSyncIndicators();
+
+    // Snapshot dirty local Tasks so offline adds/edits/deletes mirror immediately
+    const dirtyIds = (state._meta.dirty && Array.isArray(state._meta.dirty.Tasks))
+      ? state._meta.dirty.Tasks.slice()
+      : [];
+    const sentSnapshots = [];
+    const taskPayload = dirtyIds
+      .map((id) => state.Tasks.find((t) => t.id === id))
+      .filter(Boolean)
+      .map((t) => {
+        sentSnapshots.push({ key: t.id, updatedAt: t.updatedAt });
+        return Object.assign({}, t);
+      });
+
+    try {
+      const result = await apiPost({
+        action: 'syncGoogleTasks',
+        tasks: taskPayload,
+      });
+
+      const returnedTasks = Array.isArray(result.tasks)
+        ? result.tasks
+        : (Array.isArray(result.allTasks) ? result.allTasks : []);
+
+      // LWW merge returned tasks & tombstones silently (NEVER triggers completion-fx.js)
+      if (returnedTasks.length > 0) {
+        mergeServerData({ Tasks: returnedTasks });
+      }
+      pruneDeletedTasksFromTriage();
+
+      sentSnapshots.forEach((snap) => clearDirtyEntry('Tasks', snap.key, snap.updatedAt));
+
+      gTasksSyncState.inFlight = false;
+      gTasksSyncState.status = 'synced';
+      gTasksSyncState.lastSyncMs = Date.now();
+      updateGTasksSyncIndicators();
+
+      persistState();
+      emitChange();
+      scheduleWidgetSnapshotExport({ immediate: true, force: true });
+
+      if (!options.silent) {
+        const st = result.stats || {};
+        const total = (Number(st.pushed) || 0) + (Number(st.pulled) || 0) + (Number(st.deleted) || 0);
+        toast(
+          total > 0
+            ? `Google Tasks synced (${st.pushed || 0} pushed · ${st.pulled || 0} pulled · ${st.deleted || 0} deleted)`
+            : 'Google Tasks synced — up to date',
+          'success'
+        );
+      }
+      return result;
+    } catch (err) {
+      console.error('Google Tasks sync failed:', err);
+      gTasksSyncState.inFlight = false;
+      gTasksSyncState.status = 'error';
+      gTasksSyncState.lastError = err.message || 'Sync error';
+      updateGTasksSyncIndicators();
+      if (!options.silent) {
+        toast(`Google Tasks error: ${gTasksSyncState.lastError}`, 'error', 5000);
       }
       return null;
     }
@@ -2088,7 +2239,11 @@
               </button>
             `).join('')}
           </div>
-          <div class="task-toolbar-right">
+          <div class="task-toolbar-right" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button type="button" id="tasksSyncGoogleBtn" class="btn btn-secondary btn-sm" data-gtasks-sync-btn data-status="${escapeHtml(gTasksSyncState.status)}"${gTasksSyncState.inFlight ? ' disabled' : ''}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+              <span data-gtasks-label>${escapeHtml(gTasksSyncState.status === 'syncing' ? 'Syncing…' : gTasksSyncState.status === 'synced' ? 'Tasks Synced' : gTasksSyncState.status === 'error' ? 'Tasks Error' : 'Sync Google Tasks')}</span>
+            </button>
             <select id="taskPrioritySelect" class="select select-compact" style="min-height:40px;padding:0 10px;width:auto;">
               <option value="all"${taskPriorityFilter === 'all' ? ' selected' : ''}>All priorities</option>
               <option value="high"${taskPriorityFilter === 'high' ? ' selected' : ''}>High</option>
@@ -2111,6 +2266,7 @@
       </div>
     `;
 
+    container.querySelector('#tasksSyncGoogleBtn')?.addEventListener('click', () => syncGoogleTasks());
     container.querySelector('#newTaskBtn')?.addEventListener('click', () => openTaskModal(null, { dueDate: taskFilter === 'upcoming' ? addDays(today, 1) : today }));
     container.querySelector('#emptyNewTaskBtn')?.addEventListener('click', () => openTaskModal(null, { dueDate: today }));
 
@@ -2790,6 +2946,7 @@
     document.getElementById('testConnectionBtn')?.addEventListener('click', testConnection);
     document.getElementById('settingsSyncNowBtn')?.addEventListener('click', () => syncNow());
     document.getElementById('settingsSyncCalBtn')?.addEventListener('click', () => syncNow({ syncCalendar: true }));
+    document.getElementById('settingsSyncGTasksBtn')?.addEventListener('click', () => syncGoogleTasks());
 
     document.getElementById('exportDataBtn')?.addEventListener('click', () => {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -3015,6 +3172,8 @@
           if (Date.now() - syncState.lastFocusPullMs > 45000) {
             syncState.lastFocusPullMs = Date.now();
             syncNow({ silent: true });
+          } else {
+            syncGoogleTasks({ silent: true, minIntervalMs: 60000 });
           }
         }
       }
@@ -3382,6 +3541,8 @@
     },
     sync: {
       syncNow,
+      syncGoogleTasks,
+      getGoogleTasksStatus: () => gTasksSyncState.status,
       apiPost,
       scheduleBackgroundSync,
       getStatus: () => syncState.status,

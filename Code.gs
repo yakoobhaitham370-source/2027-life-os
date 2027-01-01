@@ -36,6 +36,7 @@ const PROP_KEYS = {
   MEDIA_FOLDER_ID: 'MEDIA_FOLDER_ID',
   JOURNALS_FOLDER_ID: 'JOURNALS_FOLDER_ID',
   GEMINI_KEY: 'GEMINI_API_KEY',
+  GOOGLE_TASK_LIST_ID: 'googleTaskListId',
 };
 
 const NAMES = {
@@ -84,11 +85,12 @@ const SCHEMA = {
     headers: [
       'id', 'title', 'dueDate', 'startTime', 'endTime', 'priority',
       'recurrence', 'subtasksJson', 'mandalaGoalId', 'completed',
-      'completedAt', 'updatedAt', 'deleted',
+      'completedAt', 'updatedAt', 'deleted', 'googleTaskId',
     ],
     textCols: [
       'id', 'title', 'dueDate', 'startTime', 'endTime', 'priority',
       'recurrence', 'subtasksJson', 'mandalaGoalId', 'completedAt', 'updatedAt',
+      'googleTaskId',
     ],
     boolCols: ['completed', 'deleted'],
     numCols: [],
@@ -334,6 +336,9 @@ function ensureSheetSchema_(ss, name, schema) {
     applyTextColumnFormats_(sheet, schema, 2, Math.max(sheet.getMaxRows() - 1, 500));
   } else {
     // Ensure any missing trailing headers from future schema updates are appended safely
+    if (sheet.getMaxColumns() < colCount) {
+      sheet.insertColumnsAfter(sheet.getMaxColumns(), colCount - sheet.getMaxColumns());
+    }
     const currentHeaders = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), colCount)).getValues()[0];
     const headerStrs = currentHeaders.map((h) => String(h || '').trim());
     let updated = false;
@@ -345,6 +350,7 @@ function ensureSheetSchema_(ss, name, schema) {
     });
     if (updated) {
       sheet.getRange(1, 1, 1, colCount).setValues([currentHeaders.slice(0, colCount)]);
+      applyTextColumnFormats_(sheet, schema, 2, Math.max(sheet.getMaxRows() - 1, 500));
     }
     if (sheet.getFrozenRows() < 1) sheet.setFrozenRows(1);
   }
@@ -499,6 +505,9 @@ function doPost(e) {
 
       case 'syncCalendar':
         return withLock_(() => jsonResponse_(handleCalendarSync_(payload)));
+
+      case 'syncGoogleTasks':
+        return withLock_(() => jsonResponse_(handleSyncGoogleTasks_(payload)));
 
       case 'syncJournalDoc':
         return withLock_(() => jsonResponse_(handleSyncJournalDoc_(payload)));
@@ -867,6 +876,9 @@ function mergeTableLww_(ss, tableName, incomingRecords) {
       if (incomingTs > existingTs) {
         if (tableName === 'CalendarEvents' && !normalized.googleEventId && existing.googleEventId) {
           normalized.googleEventId = existing.googleEventId;
+        }
+        if (tableName === 'Tasks' && !normalized.googleTaskId && existing.googleTaskId) {
+          normalized.googleTaskId = existing.googleTaskId;
         }
         if (tableName === 'JournalMeta' && !normalized.docId && existing.docId && normalized.date === existing.date) {
           normalized.docId = existing.docId;
@@ -1788,6 +1800,346 @@ function getCalendarTimeZone_() {
   } catch (e) {
     return Session.getScriptTimeZone() || 'UTC';
   }
+}
+
+// ============================================================================
+// 7B. TWO-WAY GOOGLE TASKS SYNC (`Tasks` Advanced Service)
+// ============================================================================
+
+function isTasksApiAvailable_() {
+  return (
+    typeof Tasks !== 'undefined' &&
+    Tasks &&
+    typeof Tasks.Tasklists !== 'undefined' &&
+    typeof Tasks.Tasks !== 'undefined'
+  );
+}
+
+function isTasksApiDisabledError_(err) {
+  const msg = String((err && err.message) || err || '').toLowerCase();
+  return (
+    msg.indexOf('tasks is not defined') !== -1 ||
+    msg.indexOf('tasks api has not been used') !== -1 ||
+    msg.indexOf('is not enabled') !== -1 ||
+    msg.indexOf('access not configured') !== -1
+  );
+}
+
+function isNotFoundTasksError_(err) {
+  const msg = String((err && err.message) || err || '').toLowerCase();
+  return (
+    msg.indexOf('not found') !== -1 ||
+    msg.indexOf('404') !== -1 ||
+    msg.indexOf('deleted') !== -1 ||
+    msg.indexOf('invalid task id') !== -1
+  );
+}
+
+function resolveGoogleTaskListId_(props) {
+  const configured = (props.getProperty(PROP_KEYS.GOOGLE_TASK_LIST_ID) || '').trim();
+  if (configured) return configured;
+
+  const listRes = Tasks.Tasklists.list({ maxResults: 100 });
+  const lists = (listRes && listRes.items) || [];
+  if (lists.length > 0 && lists[0].id) {
+    return String(lists[0].id);
+  }
+  return '@default';
+}
+
+function fetchAllGoogleTasks_(taskListId) {
+  const all = [];
+  let pageToken = null;
+  let guard = 0;
+
+  do {
+    const params = {
+      maxResults: 100,
+      showCompleted: true,
+      showDeleted: true,
+      showHidden: true,
+    };
+    if (pageToken) params.pageToken = pageToken;
+
+    const res = Tasks.Tasks.list(taskListId, params);
+    const items = (res && res.items) || [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i] && items[i].id) all.push(items[i]);
+    }
+    pageToken = (res && res.nextPageToken) || null;
+    guard++;
+  } while (pageToken && guard < 50);
+
+  return all;
+}
+
+function dateStrToRfc3339_(dateStr) {
+  const s = String(dateStr || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  return s + 'T00:00:00.000Z';
+}
+
+function rfc3339ToDateStr_(rfc) {
+  const s = String(rfc || '').trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : '';
+}
+
+function buildGoogleTaskPayload_(row) {
+  const body = {
+    title: String(row.title || 'Untitled Task').trim() || 'Untitled Task',
+    status: row.completed ? 'completed' : 'needsAction',
+  };
+  if (row.notes !== undefined && row.notes !== null && String(row.notes).trim()) {
+    body.notes = String(row.notes).trim();
+  }
+  const due = dateStrToRfc3339_(row.dueDate);
+  if (due) {
+    body.due = due;
+  } else {
+    body.due = null;
+  }
+  if (row.completed) {
+    body.completed = row.completedAt && !isNaN(Date.parse(row.completedAt))
+      ? new Date(row.completedAt).toISOString()
+      : new Date().toISOString();
+  } else {
+    body.completed = null;
+  }
+  return body;
+}
+
+function sanitizeGoogleTaskLocalId_(googleTaskId) {
+  return 'gt_' + String(googleTaskId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+}
+
+/**
+ * Full two-way LWW mirroring between the `Tasks` sheet and Google Tasks.
+ * Accepts optional `{ tasks: [...localTaskRows] }` to merge client edits first.
+ */
+function handleSyncGoogleTasks_(payload) {
+  if (!isTasksApiAvailable_()) {
+    return {
+      ok: false,
+      error: 'Google Tasks API is not enabled. In Apps Script, open Services (+), add "Tasks API", and redeploy the Web App.',
+      code: 'TASKS_API_DISABLED',
+    };
+  }
+
+  const props = PropertiesService.getScriptProperties();
+  const ss = getWorkspaceSpreadsheet_(props);
+  const nowIso = new Date().toISOString();
+  const stats = { pushed: 0, insertedRemote: 0, patchedRemote: 0, removedRemote: 0, pulled: 0, deleted: 0, errors: [] };
+
+  // Merge any incoming dirty/local client tasks first so offline edits participate in LWW
+  const incomingClientTasks = payload && Array.isArray(payload.tasks) ? payload.tasks : [];
+  if (incomingClientTasks.length > 0) {
+    mergeTableLww_(ss, 'Tasks', incomingClientTasks);
+  }
+
+  let taskListId;
+  let remoteItems;
+  try {
+    taskListId = resolveGoogleTaskListId_(props);
+    remoteItems = fetchAllGoogleTasks_(taskListId);
+  } catch (err) {
+    if (isTasksApiDisabledError_(err)) {
+      return {
+        ok: false,
+        error: 'Google Tasks API is not enabled. In Apps Script, open Services (+), add "Tasks API", and redeploy the Web App.',
+        code: 'TASKS_API_DISABLED',
+      };
+    }
+    return {
+      ok: false,
+      error: 'Failed to read Google Tasks: ' + ((err && err.message) || String(err)),
+      code: 'TASKS_API_ERROR',
+    };
+  }
+
+  const remoteById = new Map();
+  remoteItems.forEach((item) => remoteById.set(String(item.id), item));
+
+  const rows = readTable_(ss, 'Tasks');
+  const localByGoogleId = new Map();
+  rows.forEach((row) => {
+    const gId = String(row.googleTaskId || '').trim();
+    if (gId) localByGoogleId.set(gId, row);
+  });
+
+  const changedIds = new Set();
+  const markChanged = (row) => {
+    if (row && row.id) changedIds.add(row.id);
+  };
+  let sheetDirty = false;
+
+  // STEP 1: PUSH (App -> Google Tasks)
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const gId = String(row.googleTaskId || '').trim();
+
+    try {
+      if (!row.deleted && !gId) {
+        // New local task without googleTaskId -> insert into Google Tasks
+        if (!String(row.title || '').trim()) continue;
+        const insertBody = buildGoogleTaskPayload_(row);
+        if (insertBody.due === null) delete insertBody.due;
+        if (insertBody.completed === null) delete insertBody.completed;
+
+        const created = Tasks.Tasks.insert(insertBody, taskListId);
+        if (created && created.id) {
+          row.googleTaskId = String(created.id);
+          localByGoogleId.set(row.googleTaskId, row);
+          remoteById.set(row.googleTaskId, created);
+          markChanged(row);
+          sheetDirty = true;
+          stats.pushed++;
+          stats.insertedRemote++;
+        }
+      } else if (row.deleted && gId) {
+        // Deleted local task with googleTaskId -> remove from Google Tasks (ignore 404/already-deleted)
+        const remote = remoteById.get(gId);
+        if (remote && !remote.deleted) {
+          const localMs = parseTimestampMs_(row.updatedAt);
+          const remoteMs = parseTimestampMs_(remote.updated);
+          if (localMs >= remoteMs) {
+            try {
+              Tasks.Tasks.remove(taskListId, gId);
+              remote.deleted = true;
+              stats.removedRemote++;
+              stats.pushed++;
+            } catch (rmErr) {
+              if (!isNotFoundTasksError_(rmErr)) throw rmErr;
+            }
+          }
+        }
+      } else if (!row.deleted && gId) {
+        // Existing linked task -> patch if local updatedAt is strictly newer than remote
+        const remote = remoteById.get(gId);
+        if (remote && !remote.deleted) {
+          const localMs = parseTimestampMs_(row.updatedAt);
+          const remoteMs = parseTimestampMs_(remote.updated);
+          if (localMs > remoteMs + 1000) {
+            const patchBody = buildGoogleTaskPayload_(row);
+            const patched = Tasks.Tasks.patch(patchBody, taskListId, gId);
+            if (patched && patched.id) {
+              remoteById.set(gId, patched);
+              stats.patchedRemote++;
+              stats.pushed++;
+            }
+          }
+        }
+      }
+    } catch (pushErr) {
+      if (isTasksApiDisabledError_(pushErr)) {
+        return {
+          ok: false,
+          error: 'Google Tasks API is not enabled. In Apps Script, open Services (+), add "Tasks API", and redeploy the Web App.',
+          code: 'TASKS_API_DISABLED',
+        };
+      }
+      stats.errors.push('Push [' + (row.title || row.id) + ']: ' + ((pushErr && pushErr.message) || String(pushErr)));
+    }
+  }
+
+  // STEP 2: PULL (Google Tasks -> App)
+  for (let i = 0; i < remoteItems.length; i++) {
+    const item = remoteItems[i];
+    const gId = String(item.id || '').trim();
+    if (!gId) continue;
+
+    const remoteUpdatedIso = item.updated && !isNaN(Date.parse(item.updated))
+      ? new Date(item.updated).toISOString()
+      : nowIso;
+    const remoteMs = parseTimestampMs_(remoteUpdatedIso);
+    const local = localByGoogleId.get(gId);
+
+    if (item.deleted === true) {
+      // Remote tombstone -> soft-delete matching local task if remote is newer
+      if (local && !local.deleted) {
+        const localMs = parseTimestampMs_(local.updatedAt);
+        if (remoteMs > localMs) {
+          local.deleted = true;
+          local.updatedAt = remoteUpdatedIso;
+          markChanged(local);
+          sheetDirty = true;
+          stats.deleted++;
+        }
+      }
+      continue;
+    }
+
+    const remoteTitle = String(item.title || '').trim();
+    const remoteDue = rfc3339ToDateStr_(item.due);
+    const remoteCompleted = item.status === 'completed';
+    const remoteCompletedAt = remoteCompleted
+      ? (item.completed && !isNaN(Date.parse(item.completed)) ? new Date(item.completed).toISOString() : remoteUpdatedIso)
+      : '';
+
+    if (local) {
+      // Existing local match -> update if remote is newer
+      const localMs = parseTimestampMs_(local.updatedAt);
+      if (remoteMs > localMs + 1000) {
+        const nextTitle = remoteTitle || local.title || 'Untitled Task';
+        const changed =
+          local.title !== nextTitle ||
+          local.dueDate !== remoteDue ||
+          Boolean(local.completed) !== remoteCompleted ||
+          local.deleted === true;
+
+        if (changed) {
+          local.title = nextTitle;
+          local.dueDate = remoteDue;
+          local.completed = remoteCompleted;
+          local.completedAt = remoteCompletedAt;
+          local.deleted = false;
+          local.updatedAt = remoteUpdatedIso;
+          markChanged(local);
+          sheetDirty = true;
+          stats.pulled++;
+        }
+      }
+    } else if (remoteTitle) {
+      // Remote task with no local match -> insert new row into Tasks sheet
+      const baseId = sanitizeGoogleTaskLocalId_(gId);
+      const idTaken = rows.some((r) => r.id === baseId);
+      const newRow = normalizeIncomingRecord_({
+        id: idTaken ? (baseId + '_' + Utilities.getUuid().slice(0, 6)) : baseId,
+        title: remoteTitle,
+        dueDate: remoteDue,
+        startTime: '',
+        endTime: '',
+        priority: 'medium',
+        recurrence: 'none',
+        subtasksJson: '[]',
+        mandalaGoalId: '',
+        completed: remoteCompleted,
+        completedAt: remoteCompletedAt,
+        updatedAt: remoteUpdatedIso,
+        deleted: false,
+        googleTaskId: gId,
+      }, SCHEMA.Tasks);
+
+      rows.push(newRow);
+      localByGoogleId.set(gId, newRow);
+      markChanged(newRow);
+      sheetDirty = true;
+      stats.pulled++;
+    }
+  }
+
+  if (sheetDirty) {
+    writeTableBatch_(ensureSheetSchema_(ss, 'Tasks', SCHEMA.Tasks), SCHEMA.Tasks, rows);
+  }
+
+  const changedRows = rows.filter((r) => changedIds.has(r.id));
+  return {
+    ok: true,
+    tasks: changedRows,
+    stats,
+    taskListId,
+    serverTime: nowIso,
+  };
 }
 
 // ============================================================================
